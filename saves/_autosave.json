@@ -1,0 +1,216 @@
+{
+  "version": 9,
+  "projectName": "Untitled Cyberdeck",
+  "updatedAt": "2026-11-27T07:19:02.656Z",
+  "hasCase": false,
+  "caseConfig": null,
+  "trayItems": [
+    {
+      "type": "breadboard830",
+      "qty": 1
+    },
+    {
+      "type": "antenna24g",
+      "qty": 1
+    },
+    {
+      "type": "adf4351",
+      "qty": 1
+    },
+    {
+      "type": "nrf24",
+      "qty": 1
+    },
+    {
+      "type": "nrf24_socket",
+      "qty": 1
+    }
+  ],
+  "parts": [
+    {
+      "id": "part_1",
+      "type": "breadboard830",
+      "name": "Breadboard 830",
+      "mountTarget": "world",
+      "dims": {
+        "w": 165.1,
+        "d": 54.6,
+        "h": 9.5,
+        "customPorts": [
+          {
+            "id": "bb_47h",
+            "label": "Row 47 \u00b7 Col h",
+            "color": 3718648,
+            "pos": [
+              38.10000000000001,
+              9.5,
+              8.89
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "47h",
+              "netId": "main_47_bot"
+            }
+          }
+        ]
+      },
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_2",
+      "type": "adf4351",
+      "name": "ADF4351 Eval Board",
+      "mountTarget": "world",
+      "dims": {
+        "w": 65,
+        "d": 48,
+        "h": 14
+      },
+      "position": [
+        0,
+        55,
+        -35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_3",
+      "type": "antenna24g",
+      "name": "2.4GHz Antenna",
+      "mountTarget": "world",
+      "dims": {
+        "w": 20,
+        "d": 9.5,
+        "h": 108,
+        "variant": "articulated",
+        "hingeDeg": 90,
+        "rpSma": true
+      },
+      "position": [
+        -53.5,
+        51,
+        -42.2
+      ],
+      "rotation": [
+        -3.141592653589793,
+        0,
+        -3.141592653589793
+      ]
+    },
+    {
+      "id": "part_4",
+      "type": "nrf24",
+      "name": "nRF24L01+ PA+LNA",
+      "mountTarget": "world",
+      "dims": {
+        "w": 41,
+        "d": 15,
+        "h": 16.5,
+        "pinLift": 0
+      },
+      "position": [
+        -43,
+        58,
+        97
+      ],
+      "rotation": [
+        -3.141592653589793,
+        0,
+        -3.141592653589793
+      ]
+    },
+    {
+      "id": "part_7",
+      "type": "nrf24_socket",
+      "name": "nRF24 Socket Breakout",
+      "mountTarget": "world",
+      "dims": {
+        "w": 26,
+        "d": 18.5,
+        "h": 12.2
+      },
+      "position": [
+        19,
+        44,
+        97
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_8",
+      "type": "antenna24g",
+      "name": "2.4GHz Antenna",
+      "mountTarget": "world",
+      "dims": {
+        "w": 20,
+        "d": 9.5,
+        "h": 108,
+        "variant": "articulated",
+        "hingeDeg": 90,
+        "rpSma": true
+      },
+      "position": [
+        96,
+        73,
+        -13
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "cables": [
+    {
+      "id": "cable_1",
+      "fromPartId": "part_2",
+      "fromPortId": "mclk_in",
+      "toPartId": "part_8",
+      "toPortId": "sma_base",
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": 14251782,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "sma_sma",
+      "plugLength": 10.5,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            0,
+            14,
+            0
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,763 @@
+{
+  "version": 6,
+  "caseConfig": {
+    "innerWidth": 205.7,
+    "innerDepth": 104.1,
+    "baseInnerHeight": 92.2,
+    "lidInnerHeight": 17,
+    "wallThickness": 3.2,
+    "cornerRadius": 26,
+    "baseChamferHeight": 11.5,
+    "baseChamferInset": 9,
+    "lidSkirtHeight": 8,
+    "lidCrownInset": 7.5,
+    "linerThickness": 4.5,
+    "linerRibDepth": 2.2,
+    "showLiner": true,
+    "showClearanceBox": false,
+    "lidAngleDeg": 95,
+    "viewMode": "xray",
+    "holes": {}
+  },
+  "parts": [
+    {
+      "id": "part_1",
+      "type": "pi4",
+      "name": "Pi 4B",
+      "mountTarget": "base",
+      "dims": {
+        "w": 85,
+        "d": 56,
+        "h": 17
+      },
+      "position": [
+        51,
+        29,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_2",
+      "type": "battery",
+      "name": "49800mAh Battery",
+      "mountTarget": "base",
+      "dims": {
+        "w": 142.2,
+        "d": 73.7,
+        "h": 21.3,
+        "coverOpen": true
+      },
+      "position": [
+        10,
+        7.7,
+        -1.2246467991473525e-15
+      ],
+      "rotation": [
+        3.141592653589793,
+        -1.2246467991473532e-16,
+        3.141592653589793
+      ]
+    },
+    {
+      "id": "part_3",
+      "type": "heatsink",
+      "name": "PWM Heatsink",
+      "mountTarget": "base",
+      "dims": {
+        "w": 64,
+        "d": 49,
+        "h": 13
+      },
+      "position": [
+        41,
+        32.7,
+        -8
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_4",
+      "type": "lcd5",
+      "name": "5\" IPS LCD",
+      "mountTarget": "lid",
+      "dims": {
+        "w": 121.2,
+        "d": 95.3,
+        "h": 7.1
+      },
+      "position": [
+        0,
+        16,
+        55.25
+      ],
+      "rotation": [
+        3.141592653589793,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_5",
+      "type": "standoff",
+      "name": "Standoff",
+      "mountTarget": "base",
+      "dims": {
+        "w": 6,
+        "d": 6,
+        "h": 80
+      },
+      "position": [
+        -87,
+        -3,
+        -38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_6",
+      "type": "standoff",
+      "name": "Standoff Copy",
+      "mountTarget": "base",
+      "dims": {
+        "w": 6,
+        "d": 6,
+        "h": 80
+      },
+      "position": [
+        -87,
+        -3,
+        37
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_7",
+      "type": "standoff",
+      "name": "Standoff Copy",
+      "mountTarget": "base",
+      "dims": {
+        "w": 6,
+        "d": 6,
+        "h": 80
+      },
+      "position": [
+        87,
+        -3,
+        37
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_8",
+      "type": "standoff",
+      "name": "Standoff Copy",
+      "mountTarget": "base",
+      "dims": {
+        "w": 6,
+        "d": 6,
+        "h": 80
+      },
+      "position": [
+        89,
+        -3,
+        -38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_10",
+      "type": "circle",
+      "name": "Circle Part",
+      "mountTarget": "base",
+      "dims": {
+        "w": 12,
+        "d": 12,
+        "h": 2,
+        "color": "#2f3537"
+      },
+      "position": [
+        -87,
+        -1,
+        37
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_11",
+      "type": "circle",
+      "name": "Circle Part Copy",
+      "mountTarget": "base",
+      "dims": {
+        "w": 12,
+        "d": 12,
+        "h": 2,
+        "color": "#2f3537"
+      },
+      "position": [
+        -87,
+        73,
+        37
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_12",
+      "type": "circle",
+      "name": "Circle Part Copy",
+      "mountTarget": "base",
+      "dims": {
+        "w": 12,
+        "d": 12,
+        "h": 2,
+        "color": "#2f3537"
+      },
+      "position": [
+        87,
+        73,
+        37
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_13",
+      "type": "circle",
+      "name": "Circle Part Copy",
+      "mountTarget": "base",
+      "dims": {
+        "w": 12,
+        "d": 12,
+        "h": 2,
+        "color": "#2f3537"
+      },
+      "position": [
+        87,
+        -1,
+        37
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_14",
+      "type": "circle",
+      "name": "Circle Part Copy",
+      "mountTarget": "base",
+      "dims": {
+        "w": 12,
+        "d": 12,
+        "h": 2,
+        "color": "#2f3537"
+      },
+      "position": [
+        -87,
+        73,
+        -38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_15",
+      "type": "circle",
+      "name": "Circle Part Copy",
+      "mountTarget": "base",
+      "dims": {
+        "w": 12,
+        "d": 12,
+        "h": 2,
+        "color": "#2f3537"
+      },
+      "position": [
+        -87,
+        -1,
+        -38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_16",
+      "type": "circle",
+      "name": "Circle Part Copy",
+      "mountTarget": "base",
+      "dims": {
+        "w": 12,
+        "d": 12,
+        "h": 2,
+        "color": "#2f3537"
+      },
+      "position": [
+        89,
+        -1,
+        -38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_17",
+      "type": "circle",
+      "name": "Circle Part Copy",
+      "mountTarget": "base",
+      "dims": {
+        "w": 12,
+        "d": 12,
+        "h": 2,
+        "color": "#2f3537"
+      },
+      "position": [
+        89,
+        73,
+        -38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_18",
+      "type": "acrylic",
+      "name": "Acrylic Pane",
+      "mountTarget": "base",
+      "dims": {
+        "w": 205,
+        "d": 105.5,
+        "h": 3,
+        "r": 20,
+        "holes": []
+      },
+      "position": [
+        0,
+        71,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_19",
+      "type": "keyboard",
+      "name": "Rii K06 KB",
+      "mountTarget": "base",
+      "dims": {
+        "w": 149.9,
+        "d": 58.4,
+        "h": 10.2
+      },
+      "position": [
+        0,
+        74,
+        0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_21",
+      "type": "alfa",
+      "name": "ALFA WiFi",
+      "mountTarget": "base",
+      "dims": {
+        "w": 55.1,
+        "d": 24.9,
+        "h": 115
+      },
+      "position": [
+        130,
+        29,
+        18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_22",
+      "type": "dongle",
+      "name": "KB USB Dongle",
+      "mountTarget": "base",
+      "dims": {
+        "w": 19,
+        "d": 14.5,
+        "h": 6.5,
+        "connector": "usba"
+      },
+      "position": [
+        97.5,
+        38.45,
+        -7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "cables": [
+    {
+      "id": "cable_1",
+      "fromPartId": "part_3",
+      "fromPortId": "pwm_5v",
+      "toPartId": "part_1",
+      "toPortId": "gpio_5v",
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "fan_5v",
+      "plugLength": 8,
+      "exitLead": 1.5,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            -2,
+            5.5,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_2",
+      "fromPartId": "part_3",
+      "fromPortId": "pwm_gnd",
+      "toPartId": "part_1",
+      "toPortId": "gpio_gnd",
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "fan_gnd",
+      "plugLength": 8,
+      "exitLead": 1.5,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            0,
+            6.5,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_3",
+      "fromPartId": "part_3",
+      "fromPortId": "pwm_txd",
+      "toPartId": "part_1",
+      "toPortId": "gpio_txd",
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "fan_pwm",
+      "plugLength": 8,
+      "exitLead": 1.5,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            2,
+            5.5,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_4",
+      "fromPartId": "part_21",
+      "fromPortId": "usb_plug",
+      "toPartId": "part_1",
+      "toPortId": "usb2_bot",
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "usbdata",
+      "plugLength": 14,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            0,
+            0.6749999999999972,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_5",
+      "fromPartId": "part_2",
+      "fromPortId": "micro_in",
+      "toPartId": "part_1",
+      "toPortId": "usbc_pwr",
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "micro_usbc",
+      "plugLength": 12,
+      "exitLead": 3,
+      "waypoints": [
+        {
+          "t": 0.2,
+          "offset": [
+            -21.5976,
+            9.724999999999994,
+            -5.040000000000006
+          ]
+        },
+        {
+          "t": 0.4,
+          "offset": [
+            -26.873200000000004,
+            8.11,
+            -10.080000000000005
+          ]
+        },
+        {
+          "t": 0.6,
+          "offset": [
+            -41.1488,
+            5.339999999999996,
+            7.8799999999999955
+          ]
+        },
+        {
+          "t": 0.8,
+          "offset": [
+            -42.24066666666667,
+            2.5699999999999967,
+            5.839999999999996
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_6",
+      "fromPartId": "part_4",
+      "fromPortId": "hdmi_in",
+      "toPartId": "part_1",
+      "toPortId": "hdmi1",
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "hdmi",
+      "plugLength": 16,
+      "exitLead": 6.5,
+      "waypoints": [
+        {
+          "t": 0.2,
+          "offset": [
+            46.67999999999999,
+            14,
+            -11.769890460226009
+          ]
+        },
+        {
+          "t": 0.4,
+          "offset": [
+            56.75999999999999,
+            14,
+            -37.62741784516951
+          ]
+        },
+        {
+          "t": 0.6,
+          "offset": [
+            61.839999999999996,
+            -39.5712334799865,
+            -52.484945230113
+          ]
+        },
+        {
+          "t": 0.8,
+          "offset": [
+            61.92,
+            -16.785616739993245,
+            22.057527384943484
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_7",
+      "fromPartId": "part_4",
+      "fromPortId": "usb_pwr",
+      "toPartId": "part_1",
+      "toPortId": "usb2_top",
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "micro_usba",
+      "plugLength": 13,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.25,
+          "offset": [
+            29.39999999999999,
+            21.987218729422878,
+            -16.63556791780789
+          ]
+        },
+        {
+          "t": 0.5,
+          "offset": [
+            26.599999999999994,
+            -40.90852084705142,
+            -30.423711945205262
+          ]
+        },
+        {
+          "t": 0.75,
+          "offset": [
+            17.799999999999997,
+            -23.804260423525704,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_9",
+      "fromPartId": "part_2",
+      "fromPortId": "usbc_out",
+      "toPartId": "part_19",
+      "toPortId": "usbc_chg",
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "usbc",
+      "plugLength": 13,
+      "exitLead": 4,
+      "waypoints": [
+        {
+          "t": 0.2,
+          "offset": [
+            -16.857600000000005,
+            -1.5,
+            8.839999999999993
+          ]
+        },
+        {
+          "t": 0.4,
+          "offset": [
+            -17.393200000000007,
+            -10.649999999999999,
+            18.179999999999993
+          ]
+        },
+        {
+          "t": 0.6,
+          "offset": [
+            -31.928800000000003,
+            -21.799999999999997,
+            -12.480000000000004
+          ]
+        },
+        {
+          "t": 0.8,
+          "offset": [
+            -48.464400000000005,
+            8.050000000000011,
+            -9.14
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_10",
+      "fromPartId": "part_2",
+      "fromPortId": "usba_1",
+      "toPartId": null,
+      "toPortId": null,
+      "freeEndKind": "usba",
+      "freeEnd": {
+        "position": [
+          -128.32783350606098,
+          6.335908421086938,
+          38.063413038248456
+        ],
+        "rotation": [
+          1.7799994004213018,
+          -1.4606521902033123,
+          1.7812376287116147
+        ]
+      },
+      "type": "usba_green",
+      "plugLength": 13,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.3333333333333333,
+          "offset": [
+            -22.865815687781748,
+            5.5817932140572335,
+            -8.605547600369812
+          ]
+        },
+        {
+          "t": 0.6666666666666666,
+          "offset": [
+            -17.409631375563492,
+            -5.107609047923688,
+            -15.194706110346774
+          ]
+        }
+      ]
+    }
+  ]
+}
