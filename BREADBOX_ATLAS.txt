@@ -314,9 +314,11 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
         Workbench Tools, and Camera & Fly Mode with conflict badges and per-key/
         full reset.
       - Updates & App Info: Configurable GitHub repo slug + Check Latest
-        Version button (GitHub Releases / Tags semver check) and live runtime
-        info cards (App Version, Schema, Local Server/Port, Device Data Folder,
-        Projects Folder, WebGL GPU Renderer, Platform).
+        Version button (GitHub Releases & Tags semver check) + one-click Install
+        Update button (POST /api/update preserving ./breadbox_data/ and
+        ./saves/) and live runtime info cards (App Version, Schema, Local
+        Server/Port, Device Data Folder, Projects Folder, WebGL GPU Renderer,
+        Platform).
   - Saved Projects Modal (#projectsModalOverlay): Accessible from Projects in
     #topbar across all views (#btnHomeTopProjects) and from #workbenchSubbar
     (#btnOpenProjectsModal), handling ./saves/ browsing, Rename (updating both
@@ -625,14 +627,17 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     in ./breadbox_data/server_config.json) with --open and --port CLI flags,
     serving static files with Cache-Control: no-store and REST endpoints:
     GET /api/system-user, GET/PUT /api/server-config, GET/PUT/POST/DELETE
-    /api/appdata/<key> (for ./breadbox_data/*.json with atomic writes), and
-    GET/PUT/DELETE /api/saves (for ./saves/*.json).
+    /api/appdata/<key> (for ./breadbox_data/*.json with atomic writes),
+    GET/PUT/DELETE /api/saves (for ./saves/*.json), and POST /api/update
+    (pulls via git or GitHub zipball while preserving ./breadbox_data/ and
+    ./saves/).
   - LAUNCH.bat: Windows launcher running `server.py --open` so whichever port
     is configured in ./breadbox_data/server_config.json opens automatically.
   - .gitignore: Excludes ./breadbox_data/, saves/_autosave.json, and
     Python/OS/editor files from Git tracking.
-  - PUSH_TO_GITHUB.bat: One-click Windows script that stages all changes,
-    creates a timestamped backup commit, and pushes to the linked GitHub repo.
+  - PUSH_TO_GITHUB.bat: One-click Windows script that auto-bumps patch
+    versions in src/core/settings.js, commits with a versioned timestamp,
+    creates a Git tag, and pushes commits & tags to GitHub.
 
 [fonts/]
 
@@ -738,7 +743,8 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     After bend controls, and Fit & Circuit Check).
   - settingsView.js: Appends #view-settings to #viewStage (#settingsSubbar,
     category sidebar, Startup & Motion, Theme & Backgrounds, Graphics Quality,
-    Session Restore/Saves/Server, Keybindings, Updates & App Info).
+    Session Restore/Saves/Server, Keybindings, Updates & App Info incl.
+    #btnInstallUpdate).
 
 [src/core/]
 
@@ -852,8 +858,8 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     accent chips/custom hex picker, Coming Soon background dropdown, Quality
     Presets & live graphics sync, Session Restore toggles + Save/Clear Session,
     Autosave interval, Localhost Port (/api/server-config), interactive keybind
-    recorder with conflict detection, GitHub release update checker, runtime
-    info cards, and Reset All Settings.
+    recorder with conflict detection, GitHub release/tag update checker &
+    one-click /api/update installer, runtime info cards, and Reset All Settings.
   - pinnedBar.js: Customizable Workbench Pinned Options Bar (#wbPinnedOptionsBar),
     empty by default, max 8 pinned items persisted on disk in
     ./breadbox_data/preferences.json, toggles via Inspector .pin-opt-btn buttons,

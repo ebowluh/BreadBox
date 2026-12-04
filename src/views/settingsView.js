@@ -408,7 +408,8 @@
                   Running BreadBox <strong class="mono">v0.9.1</strong>. Click Check Latest Version to compare against the latest release.
                 </div>
                 <div style="display:flex; gap:8px; align-items:center;">
-                  <a id="btnOpenReleasePage" class="btn btn-sage hidden" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none; flex:0 0 auto;">Open Release</a>
+                  <button id="btnInstallUpdate" class="btn btn-sage hidden" type="button" style="flex:0 0 auto;">Install Update</button>
+                  <a id="btnOpenReleasePage" class="btn hidden" href="#" target="_blank" rel="noopener noreferrer" style="text-decoration:none; flex:0 0 auto;">View on GitHub</a>
                   <button id="btnCheckUpdates" class="btn btn-sand" type="button" style="flex:0 0 auto;">Check Latest Version</button>
                 </div>
               </div>

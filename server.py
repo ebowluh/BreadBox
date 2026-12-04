@@ -4,8 +4,14 @@ import json
 import mimetypes
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import threading
+import urllib.error
+import urllib.request
 import webbrowser
+import zipfile
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
@@ -17,6 +23,8 @@ DATA_DIR = os.path.join(ROOT_DIR, "breadbox_data")
 CONFIG_PATH = os.path.join(DATA_DIR, "server_config.json")
 LEGACY_CONFIG_PATH = os.path.join(ROOT_DIR, "server_config.json")
 ALLOWED_APPDATA = {"settings", "preferences", "session", "server_config"}
+SKIP_UPDATE_DIRS = {".git", "breadbox_data", "saves", "__pycache__"}
+SKIP_UPDATE_FILES = {"server_config.json"}
 
 os.makedirs(SAVES_DIR, exist_ok=True)
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -94,6 +102,110 @@ def resolve_appdata_key(path: str):
     if raw not in ALLOWED_APPDATA:
         return None
     return raw
+
+
+def _run_git(args):
+    return subprocess.run(
+        ["git", *args],
+        cwd=ROOT_DIR,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def perform_update(repo: str, tag: str = ""):
+    repo = str(repo or "").strip()
+    tag = str(tag or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", repo):
+        raise ValueError("Invalid GitHub repository slug (expected owner/repo).")
+    if tag and not re.fullmatch(r"[A-Za-z0-9._-]+", tag):
+        raise ValueError("Invalid version tag.")
+
+    if os.path.isdir(os.path.join(ROOT_DIR, ".git")) and shutil.which("git"):
+        diff_wt = _run_git(["diff", "--quiet"])
+        diff_idx = _run_git(["diff", "--cached", "--quiet"])
+        if diff_wt.returncode != 0 or diff_idx.returncode != 0:
+            raise RuntimeError(
+                "Local tracked files have uncommitted changes. Commit or stash them before pulling an update."
+            )
+
+        fetch = _run_git(["fetch", "--tags", "origin"])
+        if fetch.returncode != 0:
+            raise RuntimeError(fetch.stderr.strip() or fetch.stdout.strip() or "git fetch failed.")
+
+        pull = _run_git(["pull", "--ff-only"])
+        if pull.returncode != 0:
+            pull = _run_git(["pull", "--ff-only", "origin", "main"])
+        if pull.returncode != 0:
+            raise RuntimeError(pull.stderr.strip() or pull.stdout.strip() or "git pull failed.")
+
+        return {
+            "ok": True,
+            "method": "git",
+            "updatedTo": tag or "latest",
+            "detail": (pull.stdout or "").strip() or "Updated via git pull.",
+        }
+
+    zip_url = (
+        f"https://api.github.com/repos/{repo}/zipball/{tag}"
+        if tag
+        else f"https://api.github.com/repos/{repo}/zipball"
+    )
+    req = urllib.request.Request(
+        zip_url,
+        headers={
+            "User-Agent": "BreadBox-Updater",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        zip_path = os.path.join(tmpdir, "update.zip")
+        extract_dir = os.path.join(tmpdir, "extracted")
+        os.makedirs(extract_dir, exist_ok=True)
+
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp, open(zip_path, "wb") as out:
+                shutil.copyfileobj(resp, out)
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"GitHub download failed (HTTP {exc.code}).") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Network error downloading update: {exc.reason}") from exc
+
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            for member in zf.infolist():
+                target_path = os.path.abspath(os.path.join(extract_dir, member.filename))
+                if os.path.commonpath([extract_dir, target_path]) != extract_dir:
+                    raise RuntimeError("Unsafe archive path detected.")
+            zf.extractall(extract_dir)
+
+        entries = [
+            os.path.join(extract_dir, name)
+            for name in os.listdir(extract_dir)
+            if os.path.isdir(os.path.join(extract_dir, name))
+        ]
+        src_root = entries[0] if len(entries) == 1 else extract_dir
+
+        copied = 0
+        for cur_root, dirnames, filenames in os.walk(src_root):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_UPDATE_DIRS]
+            rel_dir = os.path.relpath(cur_root, src_root)
+            dest_dir = ROOT_DIR if rel_dir == "." else os.path.join(ROOT_DIR, rel_dir)
+            os.makedirs(dest_dir, exist_ok=True)
+
+            for fname in filenames:
+                if rel_dir == "." and fname in SKIP_UPDATE_FILES:
+                    continue
+                shutil.copy2(os.path.join(cur_root, fname), os.path.join(dest_dir, fname))
+                copied += 1
+
+        return {
+            "ok": True,
+            "method": "zip",
+            "updatedTo": tag or "latest",
+            "filesUpdated": copied,
+        }
 
 
 class CyberdeckHandler(SimpleHTTPRequestHandler):
@@ -227,6 +339,21 @@ class CyberdeckHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = self.path.split("?", 1)[0]
+        if path == "/api/update":
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            try:
+                parsed = json.loads(raw.decode("utf-8"))
+                result = perform_update(parsed.get("repo", ""), parsed.get("tag", ""))
+                self._send_json(200, result)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except RuntimeError as exc:
+                self._send_json(409, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(500, {"error": str(exc)})
+            return
+
         if path.startswith("/api/appdata/"):
             key = resolve_appdata_key(path)
             if not key:

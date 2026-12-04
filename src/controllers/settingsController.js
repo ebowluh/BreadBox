@@ -75,6 +75,7 @@ export function initSettingsController() {
   const btnResetKeybinds = document.getElementById('btnResetAllKeybinds');
 
   const updateRepoInput = document.getElementById('setUpdateRepo');
+  const btnInstallUpdate = document.getElementById('btnInstallUpdate');
   const btnCheckUpdates = document.getElementById('btnCheckUpdates');
   const btnOpenRelease = document.getElementById('btnOpenReleasePage');
   const updateStatusText = document.getElementById('setUpdateStatusText');
@@ -83,6 +84,8 @@ export function initSettingsController() {
   let activeCategory = 'all';
   let listeningActionId = null;
   let saveFlashTimer = 0;
+  let hasCheckedUpdates = false;
+  let pendingUpdate = null;
   let serverConfigState = {
     online: false,
     activePort: Number(window.location.port) || 8123,
@@ -91,6 +94,9 @@ export function initSettingsController() {
   };
 
   if (sidebarVersion) sidebarVersion.textContent = `v${APP_VERSION}`;
+  if (updateStatusText) {
+    updateStatusText.innerHTML = `Running BreadBox <strong class="mono">v${escapeHtml(APP_VERSION)}</strong>. Click Check Latest Version to compare against the latest release.`;
+  }
 
   function flashSavedBadge(text = null) {
     if (!saveBadge) return;
@@ -431,6 +437,10 @@ export function initSettingsController() {
       updateRepoInput.value = s.updateRepo;
     }
 
+    if (updateStatusText && !hasCheckedUpdates) {
+      updateStatusText.innerHTML = `Running BreadBox <strong class="mono">v${escapeHtml(APP_VERSION)}</strong>. Click Check Latest Version to compare against the latest release.`;
+    }
+
     if (saveBadge && !saveFlashTimer) {
       saveBadge.textContent = isAppDataOnline() ? 'Saved on device' : 'Server Offline';
     }
@@ -712,48 +722,79 @@ export function initSettingsController() {
       return;
     }
 
+    hasCheckedUpdates = true;
+    pendingUpdate = null;
     btnCheckUpdates.disabled = true;
     btnCheckUpdates.textContent = 'Checking...';
+    btnInstallUpdate?.classList.add('hidden');
     btnOpenRelease?.classList.add('hidden');
     if (updateStatusText) {
-      updateStatusText.innerHTML = `Checking <strong class="mono">${escapeHtml(repo)}</strong> for latest release...`;
+      updateStatusText.innerHTML = `Checking <strong class="mono">${escapeHtml(repo)}</strong> for latest version...`;
     }
 
     try {
-      let latestTag = null;
+      let releaseTag = null;
       let releaseUrl = `https://github.com/${repo}/releases`;
+      let highestTag = null;
+      let apiErrorStatus = null;
 
-      const relRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-        headers: { Accept: 'application/vnd.github+json' },
-      });
+      const [relRes, tagRes] = await Promise.all([
+        fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+          headers: { Accept: 'application/vnd.github+json' },
+        }),
+        fetch(`https://api.github.com/repos/${repo}/tags?per_page=20`, {
+          headers: { Accept: 'application/vnd.github+json' },
+        }),
+      ]);
 
       if (relRes.ok) {
         const rel = await relRes.json();
-        latestTag = rel.tag_name || rel.name || null;
+        releaseTag = rel.tag_name || rel.name || null;
         if (rel.html_url) releaseUrl = rel.html_url;
-      } else if (relRes.status === 404) {
-        const tagRes = await fetch(`https://api.github.com/repos/${repo}/tags?per_page=1`, {
-          headers: { Accept: 'application/vnd.github+json' },
-        });
-        if (tagRes.ok) {
-          const tags = await tagRes.json();
-          if (Array.isArray(tags) && tags[0]?.name) {
-            latestTag = tags[0].name;
+      } else if (relRes.status !== 404) {
+        apiErrorStatus = relRes.status;
+      }
+
+      if (tagRes.ok) {
+        const tags = await tagRes.json();
+        if (Array.isArray(tags)) {
+          for (const t of tags) {
+            const name = t?.name;
+            if (!name || !/^v?\d+(\.\d+)+/i.test(name)) continue;
+            if (!highestTag || compareSemver(name, highestTag) > 0) {
+              highestTag = name;
+            }
           }
         }
-      } else {
-        throw new Error(`GitHub API HTTP ${relRes.status}`);
+      } else if (tagRes.status !== 404 && !apiErrorStatus) {
+        apiErrorStatus = tagRes.status;
+      }
+
+      let latestTag = releaseTag;
+      if (highestTag && (!latestTag || compareSemver(highestTag, latestTag) > 0)) {
+        latestTag = highestTag;
+        releaseUrl = `https://github.com/${repo}/releases/tag/${encodeURIComponent(latestTag)}`;
+      }
+
+      if (!latestTag && apiErrorStatus) {
+        throw new Error(`GitHub API HTTP ${apiErrorStatus}`);
       }
 
       if (!latestTag) {
         if (updateStatusText) {
-          updateStatusText.innerHTML = `No published releases or tags found on <strong class="mono">${escapeHtml(repo)}</strong> yet. Current build is <strong class="mono">v${APP_VERSION}</strong>.`;
+          updateStatusText.innerHTML = `No published releases or version tags found on <strong class="mono">${escapeHtml(repo)}</strong> yet. Current build is <strong class="mono">v${escapeHtml(APP_VERSION)}</strong>.`;
         }
       } else {
         const cmp = compareSemver(latestTag, APP_VERSION);
         if (cmp > 0) {
+          pendingUpdate = { repo, tag: latestTag, releaseUrl };
           if (updateStatusText) {
-            updateStatusText.innerHTML = `Update available: <strong class="mono" style="color:var(--pastel-sage)">${escapeHtml(latestTag)}</strong> (you are on <strong class="mono">v${APP_VERSION}</strong>).`;
+            updateStatusText.innerHTML = `Update available: <strong class="mono" style="color:var(--pastel-sage)">${escapeHtml(latestTag)}</strong> (you are on <strong class="mono">v${escapeHtml(APP_VERSION)}</strong>).`;
+          }
+          if (btnInstallUpdate) {
+            btnInstallUpdate.textContent = `Update to ${latestTag}`;
+            btnInstallUpdate.disabled = false;
+            btnInstallUpdate.classList.remove('hidden');
           }
           if (btnOpenRelease) {
             btnOpenRelease.href = releaseUrl;
@@ -768,7 +809,7 @@ export function initSettingsController() {
           });
         } else {
           if (updateStatusText) {
-            updateStatusText.innerHTML = `You are up to date on <strong class="mono">v${APP_VERSION}</strong> (latest: <strong class="mono">${escapeHtml(latestTag)}</strong>).`;
+            updateStatusText.innerHTML = `You are up to date on <strong class="mono">v${escapeHtml(APP_VERSION)}</strong> (latest: <strong class="mono">${escapeHtml(latestTag)}</strong>).`;
           }
           actions.showNotification?.({
             id: 'update-current',
@@ -781,7 +822,7 @@ export function initSettingsController() {
       }
     } catch (err) {
       if (updateStatusText) {
-        updateStatusText.innerHTML = `Could not check updates (${escapeHtml(err.message)}). Running <strong class="mono">v${APP_VERSION}</strong>.`;
+        updateStatusText.innerHTML = `Could not check updates (${escapeHtml(err.message)}). Running <strong class="mono">v${escapeHtml(APP_VERSION)}</strong>.`;
       }
       actions.showNotification?.({
         id: 'update-check-error',
@@ -793,6 +834,65 @@ export function initSettingsController() {
     } finally {
       btnCheckUpdates.disabled = false;
       btnCheckUpdates.textContent = 'Check Latest Version';
+    }
+  });
+
+  btnInstallUpdate?.addEventListener('click', async () => {
+    if (!pendingUpdate) return;
+    const { repo, tag } = pendingUpdate;
+
+    const ok = await actions.showConfirmDialog?.({
+      title: `Install BreadBox ${tag}?`,
+      message: `Downloads and applies ${tag} from ${repo}. Your settings in ./breadbox_data/ and project files in ./saves/ will be preserved, then BreadBox will reload.`,
+      confirmLabel: 'Install & Reload',
+      confirmTone: 'sage',
+    });
+    if (!ok) return;
+
+    btnInstallUpdate.disabled = true;
+    btnInstallUpdate.textContent = 'Installing...';
+    if (btnCheckUpdates) btnCheckUpdates.disabled = true;
+    if (updateStatusText) {
+      updateStatusText.innerHTML = `Installing <strong class="mono">${escapeHtml(tag)}</strong> from <strong class="mono">${escapeHtml(repo)}</strong>...`;
+    }
+
+    try {
+      await actions.saveSessionNow?.();
+      const res = await fetch('/api/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo, tag }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+      if (updateStatusText) {
+        updateStatusText.innerHTML = `Updated to <strong class="mono" style="color:var(--pastel-sage)">${escapeHtml(tag)}</strong>. Reloading BreadBox...`;
+      }
+      actions.showNotification?.({
+        id: 'update-installed',
+        tone: 'sage',
+        title: 'Update Installed',
+        message: `BreadBox updated to ${tag}. Reloading...`,
+        duration: 3000,
+      });
+      setTimeout(() => {
+        window.location.reload();
+      }, 1100);
+    } catch (err) {
+      if (updateStatusText) {
+        updateStatusText.innerHTML = `Update failed (${escapeHtml(err.message)}).`;
+      }
+      actions.showNotification?.({
+        id: 'update-install-error',
+        tone: 'rose',
+        title: 'Update Failed',
+        message: err.message,
+        duration: 6000,
+      });
+      btnInstallUpdate.disabled = false;
+      btnInstallUpdate.textContent = `Update to ${tag}`;
+      if (btnCheckUpdates) btnCheckUpdates.disabled = false;
     }
   });
 
