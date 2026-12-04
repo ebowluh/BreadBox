@@ -636,8 +636,9 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
   - .gitignore: Excludes ./breadbox_data/, saves/_autosave.json, and
     Python/OS/editor files from Git tracking.
   - PUSH_TO_GITHUB.bat: One-click Windows script that auto-bumps patch
-    versions in src/core/settings.js, commits with a versioned timestamp,
-    creates a Git tag, and pushes commits & tags to GitHub.
+    versions in src/core/settings.js, prompts for an optional release title and
+    patch notes, commits with a versioned timestamp, tags, pushes commits &
+    tags, and publishes a GitHub Release.
 
 [fonts/]
 
