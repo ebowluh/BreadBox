@@ -364,7 +364,7 @@ Hard Visual & Layout Bans:
       - src/main.js wraps startup in async boot(), awaits loadAllAppData(),
         hydrates settings, initializes scene and all controllers, then calls
         restoreSessionOnStartup() so refreshing or reopening brings the user
-        straight back to where they left off. Pending writes flush via
+        straight back where they left off. Pending writes flush via
         navigator.sendBeacon / fetch keepalive on pagehide, beforeunload, and
         visibilitychange.
       - Never reintroduce localStorage / browser cache persistence.
@@ -629,6 +629,10 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     GET/PUT/DELETE /api/saves (for ./saves/*.json).
   - LAUNCH.bat: Windows launcher running `server.py --open` so whichever port
     is configured in ./breadbox_data/server_config.json opens automatically.
+  - .gitignore: Excludes ./breadbox_data/, saves/_autosave.json, and
+    Python/OS/editor files from Git tracking.
+  - PUSH_TO_GITHUB.bat: One-click Windows script that stages all changes,
+    creates a timestamped backup commit, and pushes to the linked GitHub repo.
 
 [fonts/]
 

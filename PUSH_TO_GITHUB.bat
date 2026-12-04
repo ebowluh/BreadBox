@@ -1,5 +1,5 @@
 @echo off
-setlocal
+setlocal EnableDelayedExpansion
 cd /d "%~dp0"
 
 where git >nul 2>nul
@@ -15,7 +15,7 @@ if not exist ".git" (
     echo Run the one-time setup commands first:
     echo   git init
     echo   git branch -M main
-    echo   git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPO.git
+    echo   git remote add origin https://github.com/ebowluh/BreadBox.git
     pause
     exit /b 1
 )
@@ -26,8 +26,8 @@ git add -A
 git diff --cached --quiet
 if errorlevel 1 (
     for /f "delims=" %%i in ('powershell -NoProfile -Command "Get-Date -Format 'yyyy-MM-dd HH:mm:ss'"') do set "STAMP=%%i"
-    echo Committing: Backup %STAMP%
-    git commit -m "Backup %STAMP%"
+    echo Committing: Backup !STAMP!
+    git commit -m "Backup !STAMP!"
     if errorlevel 1 (
         echo [ERROR] Commit failed.
         pause
