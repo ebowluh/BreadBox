@@ -1,9 +1,12 @@
+// src/controllers/viewportInteraction.js
 import * as THREE from 'three';
 import { appState } from '../core/state.js';
 import { recordHistory, undo, redo } from '../core/history.js';
+import { matchesKeybind, getActiveKeybind, normalizeSingleKey } from '../core/settings.js';
 import { CONNECTOR_LABELS, DUPONT_WIRE_COLORS, isPortCompatible } from '../cables/cableCatalog.js';
 import { isBreadboardPart, isBreadboardPluggable } from './breadboardController.js';
 import { isCasePartType } from '../parts/casePart.js';
+import { createFlyNavigation } from './flyNavigation.js';
 
 export function initViewportInteraction() {
   const {
@@ -26,6 +29,8 @@ export function initViewportInteraction() {
   let leftDownPos = { x: 0, y: 0 };
   let rightDownPos = { x: 0, y: 0 };
 
+  const flyNav = createFlyNavigation();
+
   const pinHoverRing = new THREE.Mesh(
     new THREE.RingGeometry(0.62, 1.05, 20),
     new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, depthTest: false })
@@ -33,11 +38,66 @@ export function initViewportInteraction() {
   pinHoverRing.visible = false;
   scene.add(pinHoverRing);
 
+  function focusCameraOnSelection() {
+    scene.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+
+    if (appState.selectedParts.length > 0) {
+      appState.selectedParts.forEach((p) => {
+        if (!p.isHidden) box.expandByObject(p.visualGroup);
+      });
+    } else if (appState.selectedPart) {
+      box.setFromObject(appState.selectedPart.visualGroup);
+    } else {
+      appState.placedParts.forEach((p) => {
+        if (!p.isHidden) box.expandByObject(p.visualGroup);
+      });
+    }
+
+    if (box.isEmpty()) {
+      camera.position.set(220, 210, 260);
+      orbitControls.target.set(0, 50, 0);
+      orbitControls.update();
+      actions.scheduleSessionSave?.();
+      return;
+    }
+
+    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(new THREE.Vector3());
+    const radius = Math.max(25, size.length() * 0.5);
+    const fovRad = THREE.MathUtils.degToRad(camera.fov || 42);
+    const dist = Math.max(85, Math.min(720, (radius / Math.sin(fovRad * 0.5)) * 1.15));
+
+    const viewDir = camera.position.clone().sub(orbitControls.target);
+    if (viewDir.lengthSq() < 0.01) {
+      viewDir.set(0.65, 0.55, 0.78);
+    }
+    viewDir.normalize();
+
+    orbitControls.target.copy(center);
+    camera.position.copy(center).addScaledVector(viewDir, dist);
+    camera.lookAt(center);
+    orbitControls.update();
+    actions.scheduleSessionSave?.();
+  }
+
+  document.getElementById('btnRailFocus')?.addEventListener('click', focusCameraOnSelection);
+
+  orbitControls?.addEventListener('end', () => {
+    if (appState.currentView === 'workbench') {
+      actions.scheduleSessionSave?.(350);
+    }
+  });
+
   transformControls.addEventListener('dragging-changed', (e) => {
-    orbitControls.enabled = !e.value;
-    if (!e.value) {
+    orbitControls.enabled = appState.cameraMode === 'orbit' && !flyNav.isTempRmbFlyActive() && !e.value;
+    if (e.value) {
+      actions.beginMultiDrag?.();
+    } else {
+      actions.endMultiDrag?.();
       appState.draggingWaypointMesh = null;
       recordHistory();
+      actions.scheduleSessionSave?.();
     }
   });
 
@@ -65,6 +125,7 @@ export function initViewportInteraction() {
       if (appState.selectedPart && isBreadboardPart(appState.selectedPart)) {
         actions.syncPluggedPartsForBreadboard?.(appState.selectedPart);
       }
+      actions.applyMultiDragDelta?.();
       actions.updateInspectorValues();
       appState.cablesDirty = true;
     }
@@ -78,7 +139,7 @@ export function initViewportInteraction() {
 
   function intersectPartsPrioritized(ray) {
     const nonCaseRoots = appState.placedParts
-      .filter((p) => !p.isCasePart)
+      .filter((p) => !p.isCasePart && !p.isHidden)
       .map((p) => p.visualGroup);
     if (nonCaseRoots.length > 0) {
       const nonCaseHits = ray.intersectObjects(nonCaseRoots, true);
@@ -86,7 +147,7 @@ export function initViewportInteraction() {
     }
 
     const caseRoots = appState.placedParts
-      .filter((p) => p.isCasePart)
+      .filter((p) => p.isCasePart && !p.isHidden)
       .map((p) => p.visualGroup);
     if (caseRoots.length > 0) {
       return ray.intersectObjects(caseRoots, true);
@@ -102,7 +163,7 @@ export function initViewportInteraction() {
   }
 
   viewportWrap.addEventListener('dragover', (e) => {
-    if (!e.dataTransfer.types.includes('text/deckforge-part')) return;
+    if (!e.dataTransfer.types.includes('text/breadbox-part')) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     dropOverlay.classList.remove('hidden');
@@ -116,7 +177,7 @@ export function initViewportInteraction() {
 
   viewportWrap.addEventListener('drop', (e) => {
     dropOverlay.classList.add('hidden');
-    const partType = e.dataTransfer.getData('text/deckforge-part');
+    const partType = e.dataTransfer.getData('text/breadbox-part');
     if (!partType) return;
     e.preventDefault();
 
@@ -153,6 +214,7 @@ export function initViewportInteraction() {
     if (hitPart && isBreadboardPart(hitPart) && isBreadboardPluggable(spawned)) {
       actions.startBreadboardPlugMode(spawned);
     }
+    actions.scheduleSessionSave?.();
   });
 
   renderer.domElement.addEventListener(
@@ -160,6 +222,8 @@ export function initViewportInteraction() {
     (e) => {
       if (e.button === 0) leftDownPos = { x: e.clientX, y: e.clientY };
       if (e.button === 2) rightDownPos = { x: e.clientX, y: e.clientY };
+
+      flyNav.handlePointerDown(e);
 
       if (!appState.holeMode || e.button !== 0) return;
 
@@ -172,12 +236,19 @@ export function initViewportInteraction() {
 
   window.addEventListener('pointermove', (e) => {
     if (appState.currentView !== 'workbench') return;
+    if (flyNav.handlePointerMove(e)) return;
 
     updatePointerFromEvent(e);
     raycaster.setFromCamera(pointer, camera);
 
     if (actions.handleHolePointerMove(e, raycaster)) {
       pinHoverRing.visible = false;
+      return;
+    }
+
+    if (actions.handleMeasurePointerMove?.(raycaster)) {
+      pinHoverRing.visible = false;
+      portTooltip.classList.add('hidden');
       return;
     }
 
@@ -254,6 +325,10 @@ export function initViewportInteraction() {
   window.addEventListener(
     'pointerup',
     (e) => {
+      if (flyNav.handlePointerUp(e)) {
+        actions.scheduleSessionSave?.(350);
+        return;
+      }
       actions.handleHolePointerUp(e);
     },
     { capture: true }
@@ -266,7 +341,12 @@ export function initViewportInteraction() {
 
     if (e.button === 2) {
       const distR = Math.hypot(e.clientX - rightDownPos.x, e.clientY - rightDownPos.y);
-      if (distR > 5 || appState.holeMode || transformControls.dragging) return;
+      if (distR > 5 || flyNav.wasFlyDragged() || appState.holeMode || transformControls.dragging) return;
+
+      if (appState.measureMode) {
+        actions.setMeasureMode?.(false);
+        return;
+      }
 
       updatePointerFromEvent(e);
       raycaster.setFromCamera(pointer, camera);
@@ -314,6 +394,11 @@ export function initViewportInteraction() {
 
     updatePointerFromEvent(e);
     raycaster.setFromCamera(pointer, camera);
+
+    if (appState.measureMode) {
+      actions.handleMeasurePointerClick?.(raycaster);
+      return;
+    }
 
     const portHits = !appState.bbPlugDraft ? raycaster.intersectObjects(getAllPortMeshes(), false) : [];
 
@@ -386,8 +471,8 @@ export function initViewportInteraction() {
       actions.selectCable(bestCable.object.userData.cableId, 0, 'waypoint');
     } else if (bestPart) {
       const found = partsById.get(bestPart.object.userData.partId);
-      if (found) actions.selectPart(found);
-    } else {
+      if (found) actions.selectPart(found, { additive: e.shiftKey });
+    } else if (!e.shiftKey) {
       actions.selectPart(null);
       actions.selectCable(null);
     }
@@ -398,44 +483,61 @@ export function initViewportInteraction() {
     actions.cancelBreadboardWireMode?.();
   });
 
+  window.addEventListener('blur', flyNav.handleBlur);
+  window.addEventListener('keyup', (e) => {
+    flyNav.handleKeyUp(normalizeSingleKey(e.key));
+    if (appState.currentView === 'workbench' && appState.cameraMode === 'fly') {
+      actions.scheduleSessionSave?.(450);
+    }
+  });
+
   window.addEventListener('keydown', (e) => {
     const activeEl = document.activeElement;
     const isTextInput =
       activeEl &&
       (activeEl.tagName === 'TEXTAREA' ||
         activeEl.tagName === 'SELECT' ||
-        (activeEl.tagName === 'INPUT' && !['range', 'checkbox', 'button'].includes(activeEl.type)));
+        (activeEl.tagName === 'INPUT' && !['range', 'checkbox', 'button', 'color'].includes(activeEl.type)));
     if (isTextInput) return;
 
-    const k = e.key.toLowerCase();
-    const mod = e.ctrlKey || e.metaKey;
+    if (matchesKeybind(e, 'openSettings')) {
+      e.preventDefault();
+      actions.setAppView?.('settings');
+      return;
+    }
 
-    if (mod) {
-      if (k === 's') {
-        e.preventDefault();
-        if (appState.currentView === 'workbench') actions.saveCurrentProjectToFolder();
-        return;
-      }
-      if (k === 'c') {
+    const k = e.key.toLowerCase();
+
+    if (matchesKeybind(e, 'saveProject')) {
+      e.preventDefault();
+      if (appState.currentView === 'workbench') actions.saveCurrentProjectToFolder();
+      return;
+    }
+    if (matchesKeybind(e, 'copyPart')) {
+      if (appState.currentView === 'workbench') {
         e.preventDefault();
         actions.copySelectedPart();
-        return;
       }
-      if (k === 'v') {
+      return;
+    }
+    if (matchesKeybind(e, 'pastePart')) {
+      if (appState.currentView === 'workbench') {
         e.preventDefault();
         actions.pasteCopiedPart();
-        return;
       }
-      if (k === 'z') {
+      return;
+    }
+    if (matchesKeybind(e, 'undo')) {
+      if (appState.currentView === 'workbench') {
         e.preventDefault();
-        if (e.shiftKey) redo();
-        else undo();
-        return;
+        undo();
       }
-      if (k === 'y') {
+      return;
+    }
+    if (matchesKeybind(e, 'redo') || ((e.ctrlKey || e.metaKey) && e.shiftKey && k === 'z')) {
+      if (appState.currentView === 'workbench') {
         e.preventDefault();
         redo();
-        return;
       }
       return;
     }
@@ -453,12 +555,16 @@ export function initViewportInteraction() {
         actions.cancelHoleDrag();
       } else if (appState.holeMode) {
         actions.setHoleMode(false);
+      } else if (appState.measureMode) {
+        actions.setMeasureMode?.(false);
       } else if (appState.popupSource) {
         actions.closePortPopup();
       } else if (appState.pendingPlugDraft) {
         actions.cancelPlugPick();
       } else if (appState.pendingCableDraft) {
         actions.cancelCablePick();
+      } else if (appState.cameraMode === 'fly') {
+        flyNav.setCameraMode('orbit');
       } else {
         actions.selectPart(null);
         actions.selectCable(null);
@@ -468,7 +574,9 @@ export function initViewportInteraction() {
 
     if (appState.currentView !== 'workbench') return;
 
-    if (['1', '2', '3', '4', '5', '6'].includes(k)) {
+    if (flyNav.handleKeyDown(k, e)) return;
+
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && ['1', '2', '3', '4', '5', '6'].includes(k)) {
       const idx = Number(k) - 1;
       if (DUPONT_WIRE_COLORS[idx]) {
         actions.setActiveWireColor?.(DUPONT_WIRE_COLORS[idx].key);
@@ -476,24 +584,52 @@ export function initViewportInteraction() {
       }
     }
 
-    if (k === 'r' && appState.bbPlugDraft) {
+    if (matchesKeybind(e, 'rotateBbDraft') && appState.bbPlugDraft) {
+      e.preventDefault();
       actions.rotateBreadboardDraft();
       return;
     }
-    if (k === 'h') {
+    if (matchesKeybind(e, 'toggleHoleMode')) {
+      e.preventDefault();
       actions.setHoleMode(!appState.holeMode);
       return;
     }
-    if (k === 'w') actions.setGizmoMode('translate');
-    if (k === 'e') actions.setGizmoMode('rotate');
-    if (k === 'x') {
+    if (matchesKeybind(e, 'toggleMeasure')) {
+      e.preventDefault();
+      actions.setMeasureMode?.(!appState.measureMode);
+      return;
+    }
+    if (matchesKeybind(e, 'focusSelection')) {
+      e.preventDefault();
+      focusCameraOnSelection();
+      return;
+    }
+    if (matchesKeybind(e, 'gizmoMove')) {
+      e.preventDefault();
+      actions.setGizmoMode('translate');
+      actions.scheduleSessionSave?.();
+      return;
+    }
+    if (matchesKeybind(e, 'gizmoRotate')) {
+      e.preventDefault();
+      actions.setGizmoMode('rotate');
+      actions.scheduleSessionSave?.();
+      return;
+    }
+    if (matchesKeybind(e, 'gizmoSpace')) {
+      e.preventDefault();
       const sel = document.getElementById('gizmoSpaceSelect');
       const next = sel.value === 'local' ? 'world' : 'local';
       sel.value = next;
       transformControls.setSpace(next);
+      actions.scheduleSessionSave?.();
+      return;
     }
-    if (k === 'delete' || k === 'backspace') {
-      if (appState.selectedPart) {
+    if (
+      matchesKeybind(e, 'deleteSelection') ||
+      (getActiveKeybind('deleteSelection') === 'delete' && !e.ctrlKey && !e.metaKey && !e.altKey && k === 'backspace')
+    ) {
+      if (appState.selectedPart || appState.selectedParts.length > 0) {
         actions.deleteSelectedPart();
       } else if (cableManager.selectedCableId) {
         cableManager.removeCable(cableManager.selectedCableId);
@@ -504,20 +640,10 @@ export function initViewportInteraction() {
     }
   });
 
-  document.getElementById('btnCamIso').addEventListener('click', () => {
-    camera.position.set(220, 210, 260);
-    orbitControls.target.set(0, 50, 0);
-  });
-  document.getElementById('btnCamTop').addEventListener('click', () => {
-    camera.position.set(0, 340, 1);
-    orbitControls.target.set(0, 40, 0);
-  });
-  document.getElementById('btnCamFront').addEventListener('click', () => {
-    camera.position.set(0, 100, 320);
-    orbitControls.target.set(0, 60, 0);
-  });
-  document.getElementById('btnCamSide').addEventListener('click', () => {
-    camera.position.set(320, 90, 0);
-    orbitControls.target.set(0, 60, 0);
+  Object.assign(actions, {
+    setCameraMode: flyNav.setCameraMode,
+    setFlySpeed: flyNav.setFlySpeed,
+    updateCameraFly: flyNav.updateCameraFly,
+    focusCameraOnSelection,
   });
 }

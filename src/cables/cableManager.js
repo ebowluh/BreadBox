@@ -1,9 +1,15 @@
-
-
+// src/cables/cableManager.js
 import * as THREE from 'three';
-import { CABLE_TYPES, plugStyleForKind, getPlugFreeEndQuaternion } from './cableCatalog.js';
+import { CABLE_TYPES, getPlugFreeEndQuaternion, getReversedCableType } from './cableCatalog.js';
 import { buildFreeEndMesh } from './freeEndMeshes.js';
-import { createSharedPlugMaterials, buildPlugStub } from './stubMeshes.js';
+import { createSharedPlugMaterials } from './stubMeshes.js';
+import {
+  getEndpointTransforms,
+  clearCableGroup,
+  disposeWaypointMesh,
+  rebuildWaypointMeshes,
+  updateSingleCableVisuals,
+} from './cableRouting.js';
 
 export class CableManager {
   constructor(scene) {
@@ -31,11 +37,15 @@ export class CableManager {
     freeEnd = null,
     freeEndKind = null,
     type = 'hdmi',
+    fromKind = null,
+    toKind = null,
     plugLength = null,
     exitLead = null,
     waypoints = null,
     arch = null,
     id = null,
+    label = null,
+    color = null,
     harnessId = null,
     branchIndex = null,
     branchCount = null,
@@ -63,8 +73,9 @@ export class CableManager {
       if (hm) this.nextHarnessId = Math.max(this.nextHarnessId, Number(hm[1]) + 1);
     }
 
-    const resolvedFreeKind = freeEndKind || spec.freeEndKind || spec.toKind || 'usba';
+    const resolvedFreeKind = freeEndKind || spec.freeEndKind || toKind || spec.toKind || 'usba';
     const resolvedColor =
+      color ??
       branchColor ??
       (spec.isSplitter4 && branchIndex != null ? spec.branchColors?.[branchIndex] : null) ??
       spec.color;
@@ -76,16 +87,18 @@ export class CableManager {
       toPartId,
       toPortId,
       type,
-      fromKind: spec.fromKind || 'generic',
-      toKind: spec.toKind || resolvedFreeKind,
+      fromKind: fromKind || spec.fromKind || 'generic',
+      toKind: toKind || spec.toKind || resolvedFreeKind,
       plugLength: plugLength ?? spec.plugLength,
       exitLead: exitLead ?? 2,
       waypoints: initialWaypoints,
       totalLengthMm: 0,
+      label: label ? String(label) : null,
+      color: color ?? null,
       harnessId,
       branchIndex,
       branchCount,
-      branchColor: resolvedColor,
+      branchColor: branchColor ?? (spec.isSplitter4 && branchIndex != null ? spec.branchColors?.[branchIndex] : null),
       branchLabel:
         branchLabel ??
         (spec.isSplitter4 && branchIndex != null ? spec.branchLabels?.[branchIndex] : null),
@@ -110,7 +123,7 @@ export class CableManager {
       buildFreeEndMesh(cable, resolvedFreeKind, freeEnd, this.freeEndsGroup);
     }
 
-    this._rebuildWaypointMeshes(cable);
+    rebuildWaypointMeshes(cable, this.waypointsGroup, this.selectedCableId);
     this.root.add(cable.group);
     this.cables.push(cable);
     return cable;
@@ -167,6 +180,34 @@ export class CableManager {
     return created;
   }
 
+  getCableDisplayColorHex(cable) {
+    if (!cable) return '#dfa88e';
+    const spec = CABLE_TYPES[cable.type] || CABLE_TYPES.hdmi;
+    const val = cable.color ?? cable.branchColor ?? spec.color ?? 0xdfa88e;
+    return `#${new THREE.Color(val).getHexString()}`;
+  }
+
+  setCableColor(cableId, hexOrNull) {
+    const cable = this.cables.find((c) => c.id === cableId);
+    if (!cable) return;
+    const spec = CABLE_TYPES[cable.type] || CABLE_TYPES.hdmi;
+    if (hexOrNull == null) {
+      cable.color = null;
+      cable.tubeMat.color.setHex(cable.branchColor ?? spec.color);
+    } else {
+      const col = new THREE.Color(hexOrNull);
+      cable.color = col.getHex();
+      cable.tubeMat.color.copy(col);
+    }
+  }
+
+  setCableLabel(cableId, nextLabel) {
+    const cable = this.cables.find((c) => c.id === cableId);
+    if (!cable) return;
+    const clean = String(nextLabel || '').trim();
+    cable.label = clean || null;
+  }
+
   attachFreeEndToPort(cableId, toPartId, toPortId) {
     const cable = this.cables.find((c) => c.id === cableId);
     if (!cable) return false;
@@ -213,52 +254,71 @@ export class CableManager {
     return true;
   }
 
-  _rebuildWaypointMeshes(cable) {
+  canDetachEndA(cable) {
+    if (!cable || cable.freeEndGroup || !cable.fromPartId || !cable.toPartId) return false;
+    // Shared 4-pin JST plug housing on End A anchors the splitter harness
+    if (cable.harnessId && cable.fromKind === 'jst4') return false;
+    return true;
+  }
+
+  detachEndAToFreeEnd(cableId, partsById) {
+    const cable = this.cables.find((c) => c.id === cableId);
+    if (!this.canDetachEndA(cable)) return false;
+
+    const oldFromPartId = cable.fromPartId;
+    const oldFromPortId = cable.fromPortId;
+    const oldFromKind = cable.fromKind;
+
+    cable.fromPartId = cable.toPartId;
+    cable.fromPortId = cable.toPortId;
+    cable.toPartId = oldFromPartId;
+    cable.toPortId = oldFromPortId;
+
+    cable.fromKind = cable.toKind;
+    cable.toKind = oldFromKind;
+    cable.type = getReversedCableType(cable.type);
+
+    // Reverse waypoints and mirror t -> 1 - t so every bend node stays fixed in 3D space
+    cable.waypoints.reverse();
     cable.waypoints.forEach((wp) => {
-      if (wp.mesh) {
-        this.waypointsGroup.remove(wp.mesh);
-        wp.mesh.geometry.dispose();
-        wp.mesh.material.dispose();
-        wp.mesh = null;
-      }
+      wp.t = 1 - wp.t;
     });
 
-    cable.waypoints.forEach((wp, idx) => {
-      const geo = new THREE.SphereGeometry(3.4, 14, 14);
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xfacc15,
-        emissive: 0xfacc15,
-        emissiveIntensity: 0.65,
-        roughness: 0.2,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.userData.cableId = cable.id;
-      mesh.userData.waypointIdx = idx;
-      mesh.visible = cable.id === this.selectedCableId;
-      this.waypointsGroup.add(mesh);
-      wp.mesh = mesh;
-    });
+    const ok = this.detachToPortToFreeEnd(cableId, partsById);
+    if (ok) {
+      rebuildWaypointMeshes(cable, this.waypointsGroup, this.selectedCableId);
+    }
+    return ok;
   }
 
   selectCable(id, waypointIdx = 0) {
     this.selectedCableId = id;
-    this.selectedWaypointIdx = waypointIdx;
+
+    const activeCable = id ? this.cables.find((c) => c.id === id) : null;
+    const clampedIdx = activeCable
+      ? Math.max(0, Math.min(waypointIdx, Math.max(0, activeCable.waypoints.length - 1)))
+      : 0;
+    this.selectedWaypointIdx = clampedIdx;
 
     this.cables.forEach((c) => {
       const isSel = c.id === id;
-      c.tubeMat.emissive.setHex(isSel ? 0x38bdf8 : 0x000000);
-      c.tubeMat.emissiveIntensity = isSel ? 0.45 : 0;
+      c.tubeMat.emissive.setHex(isSel ? 0xdfa88e : 0x000000);
+      c.tubeMat.emissiveIntensity = isSel ? 0.36 : 0;
       if (c.freeEndGripMat) {
-        c.freeEndGripMat.emissive.setHex(isSel ? 0x38bdf8 : 0x000000);
+        c.freeEndGripMat.emissive.setHex(isSel ? 0xdfa88e : 0x000000);
         c.freeEndGripMat.emissiveIntensity = isSel ? 0.35 : 0;
       }
       c.waypoints.forEach((wp, idx) => {
         if (!wp.mesh) return;
         wp.mesh.visible = isSel;
-        const isActiveWp = isSel && idx === waypointIdx;
-        wp.mesh.material.color.setHex(isActiveWp ? 0x38bdf8 : 0xfacc15);
-        wp.mesh.material.emissive.setHex(isActiveWp ? 0x38bdf8 : 0xfacc15);
-        wp.mesh.scale.setScalar(isActiveWp ? 1.25 : 0.9);
+        const isActiveWp = isSel && idx === clampedIdx;
+        wp.mesh.material.color.setHex(isActiveWp ? 0xdfa88e : 0xd8c48a);
+        wp.mesh.material.emissive.setHex(isActiveWp ? 0xdfa88e : 0xd8c48a);
+        wp.mesh.material.emissiveIntensity = isActiveWp ? 0.45 : 0.2;
+        wp.mesh.scale.setScalar(isActiveWp ? 1.15 : 0.85);
+        wp.mesh.children.forEach((ch) => {
+          if (ch.userData.isWaypointCollar) ch.visible = isActiveWp;
+        });
       });
     });
   }
@@ -287,33 +347,75 @@ export class CableManager {
     return list;
   }
 
-  addBendPoint(cableId) {
+  insertBendPoint(cableId, targetIdx = null, mode = 'after') {
     const cable = this.cables.find((c) => c.id === cableId);
-    if (!cable) return;
-    const count = cable.waypoints.length + 1;
-    const oldOffsets = cable.waypoints.map((w) => [...w.offset]);
-    cable.waypoints.push({ t: 0.5, offset: [...(oldOffsets[oldOffsets.length - 1] || [0, 12, 0])], mesh: null });
-    cable.waypoints.forEach((wp, i) => {
-      wp.t = (i + 1) / (count + 1);
-    });
-    this._rebuildWaypointMeshes(cable);
-    this.selectCable(cable.id, cable.waypoints.length - 1);
+    if (!cable || cable.waypoints.length === 0) return;
+
+    const baseIdx = Math.max(
+      0,
+      Math.min(targetIdx ?? this.selectedWaypointIdx ?? cable.waypoints.length - 1, cable.waypoints.length - 1)
+    );
+    const curr = cable.waypoints[baseIdx];
+
+    let newT;
+    let newOffset;
+    let insertAt;
+
+    if (mode === 'before') {
+      const prev = baseIdx > 0 ? cable.waypoints[baseIdx - 1] : null;
+      const prevT = prev ? prev.t : 0;
+      const prevOff = prev ? prev.offset : [0, 0, 0];
+      newT = (prevT + curr.t) * 0.5;
+      newOffset = [
+        (prevOff[0] + curr.offset[0]) * 0.5,
+        (prevOff[1] + curr.offset[1]) * 0.5,
+        (prevOff[2] + curr.offset[2]) * 0.5,
+      ];
+      insertAt = baseIdx;
+    } else {
+      const next = baseIdx < cable.waypoints.length - 1 ? cable.waypoints[baseIdx + 1] : null;
+      const nextT = next ? next.t : 1;
+      const nextOff = next ? next.offset : [0, 0, 0];
+      newT = (curr.t + nextT) * 0.5;
+      newOffset = [
+        (curr.offset[0] + nextOff[0]) * 0.5,
+        (curr.offset[1] + nextOff[1]) * 0.5,
+        (curr.offset[2] + nextOff[2]) * 0.5,
+      ];
+      insertAt = baseIdx + 1;
+    }
+
+    // Existing waypoints keep their exact t and offset so none of them shift
+    cable.waypoints.splice(insertAt, 0, { t: newT, offset: newOffset, mesh: null });
+    rebuildWaypointMeshes(cable, this.waypointsGroup, this.selectedCableId);
+    this.selectCable(cable.id, insertAt);
+  }
+
+  removeBendPointAt(cableId, targetIdx = null) {
+    const cable = this.cables.find((c) => c.id === cableId);
+    if (!cable || cable.waypoints.length <= 1) return;
+
+    const removeIdx = Math.max(
+      0,
+      Math.min(targetIdx ?? this.selectedWaypointIdx ?? cable.waypoints.length - 1, cable.waypoints.length - 1)
+    );
+    const [removed] = cable.waypoints.splice(removeIdx, 1);
+    if (removed?.mesh) {
+      disposeWaypointMesh(removed.mesh, this.waypointsGroup);
+    }
+
+    // Remaining waypoints keep their exact t and offset
+    rebuildWaypointMeshes(cable, this.waypointsGroup, this.selectedCableId);
+    const nextIdx = Math.max(0, Math.min(removeIdx, cable.waypoints.length - 1));
+    this.selectCable(cable.id, nextIdx);
+  }
+
+  addBendPoint(cableId) {
+    this.insertBendPoint(cableId, this.selectedWaypointIdx, 'after');
   }
 
   removeLastBendPoint(cableId) {
-    const cable = this.cables.find((c) => c.id === cableId);
-    if (!cable || cable.waypoints.length <= 1) return;
-    const removed = cable.waypoints.pop();
-    if (removed.mesh) {
-      this.waypointsGroup.remove(removed.mesh);
-      removed.mesh.geometry.dispose();
-      removed.mesh.material.dispose();
-    }
-    const count = cable.waypoints.length;
-    cable.waypoints.forEach((wp, i) => {
-      wp.t = (i + 1) / (count + 1);
-    });
-    this.selectCable(cable.id, Math.max(0, cable.waypoints.length - 1));
+    this.removeBendPointAt(cableId, this.selectedWaypointIdx);
   }
 
   scaleWaypointsOffset(cableId, factor) {
@@ -326,91 +428,13 @@ export class CableManager {
     });
   }
 
-  _getEndpointTransforms(cable, partsById) {
-    const partA = partsById.get(cable.fromPartId);
-    if (!partA) return null;
-    const portA = partA.ports?.find((p) => p.id === cable.fromPortId);
-    const rawTA = partA.getPortWorldTransform(cable.fromPortId);
-    if (!rawTA) return null;
-
-    const housingTA = {
-      pos: rawTA.pos.clone(),
-      dir: rawTA.dir.clone(),
-      up: rawTA.up.clone(),
-    };
-    const tA = {
-      pos: rawTA.pos.clone(),
-      dir: rawTA.dir.clone(),
-      up: rawTA.up.clone(),
-    };
-
-    if (cable.harnessId && cable.branchCount === 4 && cable.branchIndex != null) {
-      const sideAxis = new THREE.Vector3().crossVectors(tA.dir, tA.up).normalize();
-      const pinOffsetMm = (cable.branchIndex - 1.5) * 1.25;
-      tA.pos.addScaledVector(sideAxis, pinOffsetMm);
-    }
-
-    let tB = null;
-    let partB = null;
-    let portB = null;
-    let hasFreeEnd = false;
-    if (cable.freeEndGroup) {
-      hasFreeEnd = true;
-      cable.freeEndGroup.updateWorldMatrix(true, false);
-      const pos = new THREE.Vector3(cable.freeEndWireLocalX ?? -11.5, 0, 0).applyMatrix4(
-        cable.freeEndGroup.matrixWorld
-      );
-      const quat = new THREE.Quaternion();
-      cable.freeEndGroup.getWorldQuaternion(quat);
-      const dir = new THREE.Vector3(-1, 0, 0).applyQuaternion(quat).normalize();
-      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(quat).normalize();
-      tB = { pos, dir, up };
-    } else {
-      partB = partsById.get(cable.toPartId);
-      if (!partB) return null;
-      portB = partB.ports?.find((p) => p.id === cable.toPortId);
-      tB = partB.getPortWorldTransform(cable.toPortId);
-    }
-    if (!tB) return null;
-
-    const spec = CABLE_TYPES[cable.type] || CABLE_TYPES.hdmi;
-    const styleA = plugStyleForKind(cable.fromKind, spec.plugStyle);
-    const styleB = plugStyleForKind(cable.toKind, spec.plugStyle);
-    const distDirect = tA.pos.distanceTo(tB.pos);
-
-    let plugLenA = Math.min(cable.plugLength, Math.max(3, distDirect * 0.3));
-    let plugLenB = hasFreeEnd ? 0 : Math.min(cable.plugLength, Math.max(3, distDirect * 0.3));
-
-    const isSolderedA = Boolean(cable.fromPortId?.startsWith('pwm_') || portA?.pinMeta?.solderedLead);
-    const isSolderedB = Boolean(cable.toPortId?.startsWith('pwm_') || portB?.pinMeta?.solderedLead);
-
-    if (styleA === 'jst4') {
-      plugLenA = cable.plugLength || 7.4;
-    } else if (styleA === 'dupont') {
-      plugLenA = isSolderedA
-        ? 1.2
-        : Math.min(cable.plugLength, Math.max(4.5, distDirect * 0.6));
-    }
-
-    if (!hasFreeEnd && styleB === 'dupont') {
-      plugLenB = isSolderedB
-        ? 1.2
-        : Math.min(cable.plugLength, Math.max(4.5, distDirect * 0.6));
-    }
-
-    const p0Out = tA.pos.clone().addScaledVector(tA.dir, plugLenA);
-    const p1Out = tB.pos.clone().addScaledVector(tB.dir, plugLenB);
-
-    return { tA, housingTA, tB, hasFreeEnd, plugLenA, plugLenB, p0Out, p1Out };
-  }
-
   syncWaypointFromMesh(cableId, waypointIdx, partsById) {
     const cable = this.cables.find((c) => c.id === cableId);
     if (!cable) return;
     const wp = cable.waypoints[waypointIdx];
     if (!wp || !wp.mesh) return;
 
-    const ep = this._getEndpointTransforms(cable, partsById);
+    const ep = getEndpointTransforms(cable, partsById);
     if (!ep) return;
 
     const anchor = ep.p0Out.clone().lerp(ep.p1Out, wp.t);
@@ -438,12 +462,10 @@ export class CableManager {
     const idx = this.cables.findIndex((c) => c.id === id);
     if (idx === -1) return;
     const c = this.cables[idx];
-    this._clearCableGroup(c);
+    clearCableGroup(c);
     c.waypoints.forEach((wp) => {
       if (wp.mesh) {
-        this.waypointsGroup.remove(wp.mesh);
-        wp.mesh.geometry.dispose();
-        wp.mesh.material.dispose();
+        disposeWaypointMesh(wp.mesh, this.waypointsGroup);
       }
     });
     if (c.freeEndGroup) {
@@ -477,143 +499,16 @@ export class CableManager {
     [...this.cables].forEach((c) => this.removeCable(c.id));
   }
 
-  _clearCableGroup(cable) {
-    const disposeRec = (node) => {
-      while (node.children.length > 0) {
-        const child = node.children[0];
-        node.remove(child);
-        disposeRec(child);
-        if (child.geometry) child.geometry.dispose();
-      }
-    };
-    disposeRec(cable.group);
-  }
-
   updateAll(partsById, skipMeshSyncFor = null) {
     const builtHarnessHousings = new Set();
-
     this.cables.forEach((cable) => {
-      this._clearCableGroup(cable);
-
-      const ep = this._getEndpointTransforms(cable, partsById);
-      if (!ep) return;
-
-      const { tA, housingTA, tB, hasFreeEnd, plugLenA, plugLenB, p0Out, p1Out } = ep;
-      const spec = CABLE_TYPES[cable.type] || CABLE_TYPES.hdmi;
-      const styleA = plugStyleForKind(cable.fromKind, spec.plugStyle);
-      const styleB = plugStyleForKind(cable.toKind, spec.plugStyle);
-      const fromIsBb = Boolean(cable.fromPortId?.startsWith('bb_'));
-      const toIsBb = Boolean(cable.toPortId?.startsWith('bb_'));
-
-      const skipHousing =
-        cable.harnessId && styleA === 'jst4' && builtHarnessHousings.has(cable.harnessId);
-
-      if (!skipHousing) {
-        if (cable.harnessId && styleA === 'jst4') {
-          builtHarnessHousings.add(cable.harnessId);
-        }
-        cable.group.add(
-          buildPlugStub({
-            pos: styleA === 'jst4' ? housingTA.pos : tA.pos,
-            dir: styleA === 'jst4' ? housingTA.dir : tA.dir,
-            up: styleA === 'jst4' ? housingTA.up : tA.up,
-            length: plugLenA,
-            radius: spec.radius,
-            mat: cable.plugMat,
-            cableId: cable.id,
-            plugStyle: styleA,
-            isBreadboardHole: fromIsBb,
-            sharedMats: this.sharedPlugMats,
-          })
-        );
-      }
-
-      if (!hasFreeEnd && plugLenB > 0) {
-        const plugMatB =
-          styleA === 'jst4' && styleB === 'dupont'
-            ? this.sharedPlugMats.sharedBootMat
-            : cable.plugMat;
-        cable.group.add(
-          buildPlugStub({
-            pos: tB.pos,
-            dir: tB.dir,
-            up: tB.up,
-            length: plugLenB,
-            radius: spec.radius,
-            mat: plugMatB,
-            cableId: cable.id,
-            plugStyle: styleB,
-            isBreadboardHole: toIsBb,
-            sharedMats: this.sharedPlugMats,
-          })
-        );
-      }
-
-      const outDist = p0Out.distanceTo(p1Out);
-
-      const wpWorldPoints = cable.waypoints.map((wp) => {
-        const anchor = p0Out.clone().lerp(p1Out, wp.t);
-        const worldPt = anchor.add(new THREE.Vector3(...wp.offset));
-        if (wp.mesh && wp.mesh !== skipMeshSyncFor) {
-          wp.mesh.position.copy(worldPt);
-        }
-        return wp.mesh === skipMeshSyncFor ? wp.mesh.position.clone() : worldPt;
-      });
-
-      const p0Tube =
-        plugLenA > 0.8 ? tA.pos.clone().addScaledVector(tA.dir, plugLenA - 0.6) : p0Out.clone();
-      const p1Tube =
-        !hasFreeEnd && plugLenB > 0.8
-          ? tB.pos.clone().addScaledVector(tB.dir, plugLenB - 0.6)
-          : p1Out.clone();
-
-      let curve;
-      if (outDist < 3) {
-        if (p0Tube.distanceTo(p1Tube) < 0.05) {
-          cable.totalLengthMm = plugLenA + plugLenB;
-          return;
-        }
-        curve = new THREE.LineCurve3(p0Tube, p1Tube);
-      } else {
-        const lead = Math.min(cable.exitLead ?? 2, outDist * 0.25);
-        const rawPts = [p0Tube];
-        if (lead > 0.25) rawPts.push(p0Out.clone().addScaledVector(tA.dir, lead));
-        rawPts.push(...wpWorldPoints);
-        if (lead > 0.25) rawPts.push(p1Out.clone().addScaledVector(tB.dir, lead));
-        rawPts.push(p1Tube);
-
-        const cleanPts = [];
-        rawPts.forEach((pt) => {
-          if (cleanPts.length === 0 || cleanPts[cleanPts.length - 1].distanceToSquared(pt) > 0.01) {
-            cleanPts.push(pt);
-          }
-        });
-
-        if (cleanPts.length < 2) {
-          cable.totalLengthMm = plugLenA + plugLenB;
-          return;
-        }
-
-        curve =
-          cleanPts.length === 2
-            ? new THREE.LineCurve3(cleanPts[0], cleanPts[1])
-            : new THREE.CatmullRomCurve3(cleanPts, false, 'centripetal');
-      }
-
-      const curveLen = curve.getLength();
-      if (!Number.isFinite(curveLen) || curveLen < 0.01) {
-        cable.totalLengthMm = plugLenA + plugLenB;
-        return;
-      }
-
-      cable.totalLengthMm = plugLenA + plugLenB + curveLen;
-
-      const segments = Math.max(28, Math.min(110, Math.round(cable.totalLengthMm * 0.65)));
-      const tubeGeo = new THREE.TubeGeometry(curve, segments, spec.radius, 12, false);
-      const tubeMesh = new THREE.Mesh(tubeGeo, cable.tubeMat);
-      tubeMesh.userData.cableId = cable.id;
-      tubeMesh.userData.isCableTube = true;
-      cable.group.add(tubeMesh);
+      updateSingleCableVisuals(
+        cable,
+        partsById,
+        this.sharedPlugMats,
+        builtHarnessHousings,
+        skipMeshSyncFor
+      );
     });
   }
 
@@ -624,6 +519,10 @@ export class CableManager {
       fromPortId: c.fromPortId,
       toPartId: c.toPartId,
       toPortId: c.toPortId,
+      fromKind: c.fromKind,
+      toKind: c.toKind,
+      label: c.label || null,
+      color: c.color ?? null,
       harnessId: c.harnessId || null,
       branchIndex: c.branchIndex ?? null,
       branchCount: c.branchCount ?? null,

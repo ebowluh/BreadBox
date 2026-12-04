@@ -1,0 +1,18 @@
+{
+  "version": 9,
+  "projectName": "Untitled Cyberdeck",
+  "updatedAt": "2026-11-29T23:36:08.673Z",
+  "hasCase": false,
+  "caseConfig": null,
+  "sceneSettings": {
+    "envMode": "void",
+    "lightMode": "full",
+    "lightIntensity": 1,
+    "lightSourceTilt": 24,
+    "lightSourceAzimuth": 38,
+    "gridVisible": true
+  },
+  "trayItems": [],
+  "parts": [],
+  "cables": []
+}

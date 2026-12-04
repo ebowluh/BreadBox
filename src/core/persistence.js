@@ -1,16 +1,51 @@
+// src/core/persistence.js
 import { appState } from './state.js';
-import { recordHistory, captureHistoryEntry } from './history.js';
+import { recordHistory, captureHistoryEntry, syncHistoryButtons } from './history.js';
 import { saveManager, AUTOSAVE_FILENAME } from './saveManager.js';
 import { isCasePartType } from '../parts/casePart.js';
+import { getSettings } from './settings.js';
+import {
+  getCachedAppData,
+  scheduleAppDataWrite,
+  writeAppDataImmediate,
+  flushPendingAppDataBeacon,
+} from './appData.js';
+
+function isUnnamedProject(name) {
+  const s = String(name ?? '').trim().toLowerCase();
+  return !s || s === 'untitled cyberdeck';
+}
+
+function normalizeTrayTypes(rawTray) {
+  const seen = new Set();
+  const out = [];
+  rawTray.forEach((item) => {
+    const type = typeof item === 'string' ? item : item?.type;
+    if (!type || seen.has(type)) return;
+    seen.add(type);
+    out.push({ type });
+  });
+  return out;
+}
 
 export function buildProjectPayload(overrideName = null) {
+  const rawName = (overrideName ?? appState.projectName ?? '').trim();
+  const resolvedName = rawName || 'Untitled Cyberdeck';
   return {
     version: 9,
-    projectName: overrideName || appState.projectName || 'Untitled Cyberdeck',
+    projectName: resolvedName,
     updatedAt: new Date().toISOString(),
     hasCase: Boolean(appState.cyberCase),
     caseConfig: appState.cyberCase ? appState.cyberCase.config : null,
-    trayItems: appState.trayItems.map((t) => ({ type: t.type, qty: t.qty || 1 })),
+    sceneSettings: {
+      envMode: appState.envMode || 'void',
+      lightMode: appState.lightMode || 'full',
+      lightIntensity: appState.lightIntensity ?? 1.0,
+      lightSourceTilt: appState.lightSourceTilt ?? 24,
+      lightSourceAzimuth: appState.lightSourceAzimuth ?? 38,
+      gridVisible: appState.gridVisible !== false,
+    },
+    trayItems: normalizeTrayTypes(appState.trayItems).map((t) => ({ type: t.type })),
     parts: appState.placedParts.map((p) => p.serialize()),
     cables: appState.cableManager.serialize(),
   };
@@ -19,13 +54,16 @@ export function buildProjectPayload(overrideName = null) {
 export function loadProjectPayload(data, filename = null) {
   const { actions, cableManager, placedParts, partsById } = appState;
 
-  appState.projectName =
+  const loadedName =
     data.projectName ||
-    (filename && filename !== AUTOSAVE_FILENAME ? filename.replace(/\.json$/i, '') : 'Untitled Cyberdeck');
+    (filename && filename !== AUTOSAVE_FILENAME ? filename.replace(/\.json$/i, '') : '');
+  appState.projectName = loadedName;
   appState.projectFilename = filename && filename !== AUTOSAVE_FILENAME ? filename : null;
 
   const titleInp = document.getElementById('projectTitleInput');
-  if (titleInp) titleInp.value = appState.projectName;
+  if (titleInp) {
+    titleInp.value = isUnnamedProject(loadedName) ? '' : loadedName;
+  }
 
   actions.closePortPopup();
   actions.cancelCablePick();
@@ -73,15 +111,23 @@ export function loadProjectPayload(data, filename = null) {
   }
 
   if (Array.isArray(data.trayItems)) {
-    appState.trayItems = data.trayItems.map((t) => ({ type: t.type, qty: t.qty || 1 }));
+    appState.trayItems = normalizeTrayTypes(data.trayItems);
   } else {
-    const counts = new Map();
-    placedParts.forEach((p) => counts.set(p.type, (counts.get(p.type) || 0) + 1));
-    appState.trayItems = [...counts.entries()].map(([type, qty]) => ({ type, qty }));
+    appState.trayItems = normalizeTrayTypes(placedParts.map((p) => p.type));
+  }
+
+  if (data.sceneSettings) {
+    const ss = data.sceneSettings;
+    actions.setEnvironmentMode?.(ss.envMode === 'desk' ? 'desk' : 'void');
+    actions.setLightingMode?.(ss.lightMode === 'source' ? 'source' : 'full');
+    actions.setLightIntensity?.(ss.lightIntensity ?? 1.0);
+    actions.setLightSourceAngles?.(ss.lightSourceTilt ?? 24, ss.lightSourceAzimuth ?? 38);
+    actions.setGridVisible?.(ss.gridVisible !== false);
   }
 
   appState.undoStack = [captureHistoryEntry()];
   appState.redoStack = [];
+  syncHistoryButtons();
 
   actions.syncUiFromConfig();
   actions.refreshPortVisuals();
@@ -89,16 +135,18 @@ export function loadProjectPayload(data, filename = null) {
   actions.renderCablesList();
   actions.renderCaseHolesList();
   actions.renderTrayUIs?.();
+  actions.updateStatusBar?.();
+  actions.syncTopbarContext?.();
   appState.cablesDirty = true;
 }
 
-export function resetToNewBuild(caseType = null, projectName = 'Untitled Cyberdeck') {
+export function resetToNewBuild(caseType = null, projectName = '') {
   const { actions, cableManager, placedParts, partsById } = appState;
 
   appState.projectName = projectName;
   appState.projectFilename = null;
   const titleInp = document.getElementById('projectTitleInput');
-  if (titleInp) titleInp.value = projectName;
+  if (titleInp) titleInp.value = isUnnamedProject(projectName) ? '' : projectName;
 
   actions.closePortPopup();
   actions.cancelCablePick();
@@ -130,20 +178,250 @@ export function resetToNewBuild(caseType = null, projectName = 'Untitled Cyberde
   actions.renderCablesList();
   actions.renderCaseHolesList();
   actions.renderTrayUIs?.();
+  actions.updateStatusBar?.();
+  actions.syncTopbarContext?.();
 
   appState.undoStack = [captureHistoryEntry()];
   appState.redoStack = [];
+  syncHistoryButtons();
   appState.cablesDirty = true;
+  appState.actions.scheduleSessionSave?.();
+}
+
+export function excavateBuild() {
+  const { actions, cableManager, placedParts, partsById } = appState;
+
+  actions.closePortPopup();
+  actions.cancelCablePick();
+  actions.cancelPlugPick();
+  actions.cancelHoleDrag?.();
+  actions.cancelBreadboardPlugMode?.({ restore: false });
+  actions.cancelBreadboardWireMode?.();
+  actions.hideContextMenu?.();
+  actions.selectPart(null);
+  actions.selectCable(null);
+
+  cableManager.clearAll();
+  cableManager.nextId = 1;
+  while (placedParts.length > 0) {
+    const p = placedParts.pop();
+    p.group.parent?.remove(p.group);
+    p.dispose();
+  }
+  partsById.clear();
+  appState.nextPartNum = 1;
+  actions.setActiveCasePart(null);
+
+  actions.syncUiFromConfig();
+  actions.refreshPortVisuals();
+  actions.renderPartsList();
+  actions.renderCablesList();
+  actions.renderCaseHolesList();
+  actions.updateStatusBar?.();
+  actions.syncTopbarContext?.();
+
+  appState.cablesDirty = true;
+  recordHistory();
+  appState.actions.scheduleSessionSave?.();
 }
 
 export function initPersistence() {
   const statusEl = document.getElementById('autosaveStatus');
   let autosaveTimer = null;
+  let isRestoringSession = false;
 
   function setStatus(text, isSaved = false) {
     if (!statusEl) return;
     statusEl.textContent = text;
     statusEl.style.color = isSaved ? 'var(--pastel-sage)' : 'var(--muted)';
+  }
+
+  function buildSessionSnapshot() {
+    const { camera, orbitControls, transformControls, cableManager } = appState;
+    const leftDock = document.getElementById('left-dock');
+    const rightDock = document.getElementById('right-dock');
+    const outlinerPane = document.getElementById('rightOutlinerPane');
+    const homeViewEl = document.getElementById('view-home');
+    const showcaseFrame = document.getElementById('homeShowcaseFrame');
+    const gizmoSpaceSel = document.getElementById('gizmoSpaceSelect');
+    const gizmoSnapSel = document.getElementById('gizmoSnapSelect');
+    const measureUnitSel = document.getElementById('measureUnitSelect');
+
+    return {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      lastView: appState.currentView || 'home',
+      projectFilename: appState.projectFilename || null,
+      workbench: buildProjectPayload(),
+      camera: {
+        position: camera ? camera.position.toArray() : [220, 210, 260],
+        target: orbitControls ? orbitControls.target.toArray() : [0, 50, 0],
+        cameraMode: appState.cameraMode || 'orbit',
+        flySpeed: appState.flySpeed || 220,
+      },
+      selection: {
+        selectedPartIds: appState.selectedParts.map((p) => p.id),
+        primaryPartId: appState.selectedPart?.id || null,
+        selectedCableId: cableManager?.selectedCableId || null,
+      },
+      ui: {
+        leftCollapsed: Boolean(leftDock?.classList.contains('collapsed')),
+        rightCollapsed: Boolean(rightDock?.classList.contains('collapsed')),
+        activeLeftTab: appState.activeLeftTab || 'left-tab-tray',
+        activeRightTab: appState.activeRightTab || 'inspector-selection',
+        outlinerHeight: outlinerPane?.style.height || '',
+        activeWireColor: appState.activeWireColor || 'dupont_red',
+        gizmoMode: transformControls?.getMode?.() || 'translate',
+        gizmoSpace: gizmoSpaceSel?.value || 'local',
+        gizmoSnap: gizmoSnapSel?.value || '1',
+        measureUnit: measureUnitSel?.value || 'mm',
+        homeScrollTop: homeViewEl ? homeViewEl.scrollTop : 0,
+        homeOutlinerOpen: Boolean(showcaseFrame?.classList.contains('is-outliner-open')),
+        shopCategory: appState.activePartCategory || 'All',
+        shopSearch: appState.partSearchQuery || '',
+        shopQuickFilter: appState.shopQuickFilter || 'all',
+        shopSort: appState.shopSortBy || 'default',
+        shopInspectedType: appState.shopInspectedType || null,
+      },
+    };
+  }
+
+  function scheduleSessionSave(delayMs = 260) {
+    if (isRestoringSession) return;
+    if (!getSettings().restoreSession) return;
+    const snap = buildSessionSnapshot();
+    scheduleAppDataWrite('session', snap, delayMs);
+  }
+
+  async function saveSessionNow() {
+    const snap = buildSessionSnapshot();
+    return await writeAppDataImmediate('session', snap);
+  }
+
+  function restoreSessionOnStartup() {
+    const settings = getSettings();
+    const session = getCachedAppData('session');
+    if (!settings.restoreSession || !session || typeof session !== 'object') {
+      return { restoredView: 'home', hasSession: false };
+    }
+
+    isRestoringSession = true;
+    try {
+      const { actions, camera, orbitControls, transformControls } = appState;
+
+      if (session.workbench && typeof session.workbench === 'object') {
+        const wbPayload = {
+          ...session.workbench,
+          trayItems: settings.restoreTray ? session.workbench.trayItems : [],
+        };
+        loadProjectPayload(wbPayload, session.projectFilename || null);
+      }
+
+      if (settings.restoreCamera && session.camera) {
+        const cam = session.camera;
+        if (Array.isArray(cam.position) && cam.position.length === 3 && camera) {
+          camera.position.fromArray(cam.position);
+        }
+        if (Array.isArray(cam.target) && cam.target.length === 3 && orbitControls) {
+          orbitControls.target.fromArray(cam.target);
+        }
+        camera?.lookAt(orbitControls ? orbitControls.target : [0, 50, 0]);
+        orbitControls?.update();
+        if (cam.flySpeed) actions.setFlySpeed?.(cam.flySpeed);
+        if (cam.cameraMode) actions.setCameraMode?.(cam.cameraMode);
+      }
+
+      if (settings.restoreUiState && session.ui) {
+        const ui = session.ui;
+        const leftDock = document.getElementById('left-dock');
+        const rightDock = document.getElementById('right-dock');
+        const btnExpandLeft = document.getElementById('btnExpandLeft');
+        const btnExpandRight = document.getElementById('btnExpandRight');
+        const outlinerPane = document.getElementById('rightOutlinerPane');
+
+        if (leftDock && btnExpandLeft) {
+          leftDock.classList.toggle('collapsed', Boolean(ui.leftCollapsed));
+          btnExpandLeft.classList.toggle('hidden', !ui.leftCollapsed);
+        }
+        if (rightDock && btnExpandRight) {
+          rightDock.classList.toggle('collapsed', Boolean(ui.rightCollapsed));
+          btnExpandRight.classList.toggle('hidden', !ui.rightCollapsed);
+        }
+        if (outlinerPane && ui.outlinerHeight) {
+          outlinerPane.style.height = ui.outlinerHeight;
+        }
+        if (ui.activeLeftTab) {
+          actions.switchLeftTab?.(ui.activeLeftTab);
+          if (ui.leftCollapsed && leftDock && btnExpandLeft) {
+            leftDock.classList.add('collapsed');
+            btnExpandLeft.classList.remove('hidden');
+          }
+        }
+        if (ui.activeWireColor) actions.setActiveWireColor?.(ui.activeWireColor);
+        if (ui.gizmoMode) actions.setGizmoMode?.(ui.gizmoMode);
+        if (ui.gizmoSpace) {
+          const sel = document.getElementById('gizmoSpaceSelect');
+          if (sel) sel.value = ui.gizmoSpace;
+          transformControls?.setSpace(ui.gizmoSpace);
+        }
+        if (ui.gizmoSnap !== undefined) {
+          actions.applyGizmoSnap?.(ui.gizmoSnap);
+        }
+        if (ui.measureUnit) {
+          const mSel = document.getElementById('measureUnitSelect');
+          if (mSel) mSel.value = ui.measureUnit;
+        }
+        if (ui.homeOutlinerOpen) {
+          const showcaseFrame = document.getElementById('homeShowcaseFrame');
+          const btnToggleHomeOutliner = document.getElementById('btnToggleHomeOutliner');
+          const showcaseSidebar = document.getElementById('homeShowcaseSidebar');
+          showcaseFrame?.classList.add('is-outliner-open');
+          btnToggleHomeOutliner?.setAttribute('aria-expanded', 'true');
+          showcaseSidebar?.setAttribute('aria-hidden', 'false');
+        }
+        actions.applyShopSessionState?.(ui);
+      }
+
+      if (session.selection) {
+        const sel = session.selection;
+        if (Array.isArray(sel.selectedPartIds) && sel.selectedPartIds.length > 0) {
+          sel.selectedPartIds.forEach((id, idx) => {
+            const p = appState.partsById.get(id);
+            if (p) actions.selectPart?.(p, { additive: idx > 0 });
+          });
+          if (sel.primaryPartId && appState.partsById.has(sel.primaryPartId)) {
+            actions.selectPart?.(appState.partsById.get(sel.primaryPartId), {
+              additive: sel.selectedPartIds.length > 1,
+            });
+          }
+        } else if (sel.selectedCableId) {
+          actions.selectCable?.(sel.selectedCableId, 0, 'waypoint');
+        }
+      }
+
+      if (settings.restoreUiState && session.ui?.activeRightTab) {
+        actions.switchRightTab?.(session.ui.activeRightTab);
+      }
+
+      const validViews = new Set(['home', 'shop', 'workbench', 'settings']);
+      const targetView =
+        settings.startupPageMode === 'always_home'
+          ? 'home'
+          : validViews.has(session.lastView)
+            ? session.lastView
+            : 'home';
+
+      return {
+        restoredView: targetView,
+        hasSession: true,
+        homeScrollTop: settings.restoreUiState ? Number(session.ui?.homeScrollTop) || 0 : 0,
+      };
+    } catch (err) {
+      console.warn('Could not restore session:', err);
+      return { restoredView: 'home', hasSession: false };
+    } finally {
+      isRestoringSession = false;
+    }
   }
 
   async function runAutosave() {
@@ -160,42 +438,98 @@ export function initPersistence() {
       setStatus(`Auto-saved ${now}`, true);
       appState.actions.refreshHomeSaves?.();
     } catch {
-      setStatus('Auto-save offline');
+      setStatus('Offline');
     }
   }
 
   function scheduleAutosave() {
+    scheduleSessionSave(240);
     clearTimeout(autosaveTimer);
+    const delayMs = Number(getSettings().autosaveIntervalMs ?? 1800);
+    if (delayMs <= 0) {
+      setStatus('Auto-save off');
+      return;
+    }
     setStatus('Unsaved edits...');
-    autosaveTimer = setTimeout(runAutosave, 1800);
+    autosaveTimer = setTimeout(runAutosave, delayMs);
+  }
+
+  function syncAutosaveInterval() {
+    const delayMs = Number(getSettings().autosaveIntervalMs ?? 1800);
+    if (delayMs <= 0) {
+      clearTimeout(autosaveTimer);
+      setStatus('Auto-save off');
+    } else if (statusEl?.textContent === 'Auto-save off') {
+      setStatus('Ready');
+    }
   }
 
   async function saveCurrentProjectToFolder() {
     const titleInp = document.getElementById('projectTitleInput');
-    const cleanName = (titleInp?.value || appState.projectName || 'Untitled Cyberdeck').trim();
-    appState.projectName = cleanName || 'Untitled Cyberdeck';
-    const filename = saveManager.slugifyFilename(appState.projectName);
+    let cleanName = (titleInp?.value ?? appState.projectName ?? '').trim();
+
+    if (!appState.projectFilename && isUnnamedProject(cleanName) && appState.actions.showPromptDialog) {
+      const entered = await appState.actions.showPromptDialog({
+        title: 'Save Project',
+        message: 'Name this build before saving, or leave blank to auto-generate an 8-digit ID + date/time filename.',
+        defaultValue: '',
+        placeholder: 'e.g. Cyberdeck v1 (blank = auto-ID)',
+        confirmLabel: 'Save Project',
+        confirmTone: 'sage',
+      });
+      if (entered === null) return;
+      cleanName = entered.trim();
+    }
+
+    let filename;
+    if (isUnnamedProject(cleanName)) {
+      const autoBase = saveManager.generateDefaultSaveBase();
+      cleanName = autoBase;
+      filename = `${autoBase}.json`;
+    } else {
+      filename = saveManager.slugifyFilename(cleanName);
+    }
+
+    appState.projectName = cleanName;
     appState.projectFilename = filename;
+    if (titleInp) titleInp.value = cleanName;
+    appState.actions.syncTopbarContext?.();
+    scheduleSessionSave(50);
 
     try {
-      setStatus('Saving project...');
-      await saveManager.writeSave(filename, buildProjectPayload(appState.projectName));
-      await saveManager.writeSave(AUTOSAVE_FILENAME, buildProjectPayload(appState.projectName));
+      setStatus('Saving...');
+      await saveManager.writeSave(filename, buildProjectPayload(cleanName));
+      await saveManager.writeSave(AUTOSAVE_FILENAME, buildProjectPayload(cleanName));
       setStatus(`Saved ${filename}`, true);
       appState.actions.refreshHomeSaves?.();
+      appState.actions.showNotification?.({
+        id: 'project-saved',
+        tone: 'sage',
+        title: 'Project Saved',
+        message: `Saved "${cleanName}" (${filename}).`,
+        duration: 4000,
+      });
     } catch (err) {
-      alert('Could not save project: ' + err.message);
       setStatus('Save failed');
+      appState.actions.showNotification?.({
+        id: 'project-save-error',
+        tone: 'rose',
+        title: 'Save Failed',
+        message: `Could not save project: ${err.message}`,
+        duration: 6000,
+      });
     }
   }
 
   function exportJsonDownload() {
-    const payload = buildProjectPayload();
+    const raw = (appState.projectName || '').trim();
+    const exportBase = isUnnamedProject(raw) ? saveManager.generateDefaultSaveBase() : raw;
+    const payload = buildProjectPayload(exportBase);
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = saveManager.slugifyFilename(appState.projectName);
+    a.download = saveManager.slugifyFilename(exportBase);
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -216,16 +550,43 @@ export function initPersistence() {
       scheduleAutosave();
       recordHistory();
     } catch (err) {
-      alert('Could not load JSON file: ' + err.message);
+      appState.actions.showNotification?.({
+        id: 'project-import-error',
+        tone: 'rose',
+        title: 'Import Failed',
+        message: `Could not load JSON file: ${err.message}`,
+        duration: 6000,
+      });
     }
     fileInput.value = '';
   });
 
+  const flushOnExit = () => {
+    flushPendingAppDataBeacon(() => {
+      if (!isRestoringSession && getSettings().restoreSession) {
+        scheduleAppDataWrite('session', buildSessionSnapshot(), 0);
+      }
+    });
+  };
+  window.addEventListener('pagehide', flushOnExit);
+  window.addEventListener('beforeunload', flushOnExit);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushOnExit();
+  });
+
+  syncHistoryButtons();
+  syncAutosaveInterval();
+
   Object.assign(appState.actions, {
     scheduleAutosave,
+    syncAutosaveInterval,
+    scheduleSessionSave,
+    saveSessionNow,
+    restoreSessionOnStartup,
     saveCurrentProjectToFolder,
     exportJsonDownload,
     loadProjectPayload,
     resetToNewBuild,
+    excavateBuild,
   });
 }

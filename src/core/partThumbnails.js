@@ -10,6 +10,29 @@ export function getPartThumbnail(type) {
   return thumbnailCache.get(type) || null;
 }
 
+function canvasToPngUrl(canvas) {
+  if (typeof canvas.toBlob === 'function') {
+    return new Promise((resolve) => {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          resolve(URL.createObjectURL(blob));
+        } else {
+          resolve(canvas.toDataURL('image/png'));
+        }
+      }, 'image/png');
+    });
+  }
+  return Promise.resolve(canvas.toDataURL('image/png'));
+}
+
+function yieldForUiFrame() {
+  const isShopActive = document.getElementById('view-shop')?.classList.contains('active');
+  if (isShopActive) {
+    return new Promise((r) => setTimeout(r, 0));
+  }
+  return new Promise((r) => setTimeout(r, 22));
+}
+
 export async function generateAllPartThumbnails(onThumbnailReady = null) {
   if (generationPromise) return generationPromise;
 
@@ -94,7 +117,7 @@ export async function generateAllPartThumbnails(onThumbnailReady = null) {
       camera.updateProjectionMatrix();
 
       renderer.render(scene, camera);
-      const url = renderer.domElement.toDataURL('image/png');
+      const url = await canvasToPngUrl(renderer.domElement);
       thumbnailCache.set(item.type, url);
 
       scene.remove(part.group);
@@ -102,7 +125,7 @@ export async function generateAllPartThumbnails(onThumbnailReady = null) {
 
       if (onThumbnailReady) onThumbnailReady(item.type, url);
 
-      await new Promise((r) => setTimeout(r, 0));
+      await yieldForUiFrame();
     }
 
     envTex.dispose();

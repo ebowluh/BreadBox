@@ -1,3 +1,4 @@
+// src/cables/cableCatalog.js
 import * as THREE from 'three';
 
 export const CONNECTOR_LABELS = {
@@ -24,6 +25,16 @@ export const DUPONT_WIRE_COLORS = [
   { key: 'dupont_grn', label: 'Green', hex: '#22c55e' },
   { key: 'dupont_blu', label: 'Blue', hex: '#3b82f6' },
   { key: 'dupont_org', label: 'Orange', hex: '#f97316' },
+];
+
+export const CABLE_COLOR_PRESETS = [
+  { label: 'Red', hex: '#ef4444' },
+  { label: 'Black', hex: '#181a1f' },
+  { label: 'Yellow', hex: '#facc15' },
+  { label: 'Green', hex: '#22c55e' },
+  { label: 'Blue', hex: '#3b82f6' },
+  { label: 'Orange', hex: '#f97316' },
+  { label: 'Slate', hex: '#475569' },
 ];
 
 export function inferPortKind(portId = '', portLabel = '') {
@@ -151,6 +162,17 @@ export const CABLE_TYPES = {
     radius: 1.15,
     plugLength: 12.0,
     plugStyle: 'barrel_dc',
+  },
+  dupont_dc_barrel: {
+    label: 'DuPont Power → DC Barrel 5.5mm',
+    fromKind: 'dupont',
+    toKind: 'barrel_dc',
+    color: 0xef4444,
+    plugColor: 0x151821,
+    radius: 1.15,
+    plugLength: 12.0,
+    plugStyle: 'dupont',
+    hiddenInPopup: true,
   },
 
   // --- 2x4 Header / nRF24 Breakout Ribbon ---
@@ -524,6 +546,25 @@ export const CABLE_TYPES = {
     hiddenInPopup: true,
   },
 };
+
+const REVERSE_CABLE_TYPE = {
+  usbc_usba: 'usba_usbc',
+  usba_usbc: 'usbc_usba',
+  usbc_micro: 'micro_usbc',
+  micro_usbc: 'usbc_micro',
+  usba_micro: 'micro_usba',
+  micro_usba: 'usba_micro',
+  hdmi: 'microhdmi_hdmi',
+  microhdmi_hdmi: 'hdmi',
+  dc_barrel_usba: 'usba_dc_barrel',
+  usba_dc_barrel: 'dc_barrel_usba',
+  dc_barrel_dupont: 'dupont_dc_barrel',
+  dupont_dc_barrel: 'dc_barrel_dupont',
+};
+
+export function getReversedCableType(type) {
+  return REVERSE_CABLE_TYPE[type] || type;
+}
 
 export function getCableOptionsForPortKind(portKind) {
   const entries = Object.entries(CABLE_TYPES).filter(([, spec]) => !spec.hiddenInPopup);

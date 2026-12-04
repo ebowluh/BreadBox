@@ -1,90 +1,818 @@
+// src/controllers/uiPanels.js
 import { appState } from '../core/state.js';
-import { recordHistory, undo, redo } from '../core/history.js';
-import { CASE_CATALOG, getCasePreset } from '../case/caseConfig.js';
-import { CONNECTOR_LABELS } from '../cables/cableCatalog.js';
+import { undo, redo, recordHistory, syncHistoryButtons } from '../core/history.js';
+import { isReducedMotionActive } from '../core/settings.js';
+import { CASE_CATALOG } from '../case/caseConfig.js';
+import { initCableInspectorPanel } from './cableInspectorPanel.js';
+import { initCaseSettingsPanel } from './caseSettingsPanel.js';
+import { initFitBomPanel } from './fitBomPanel.js';
+import { initPinnedBar } from './pinnedBar.js';
+import { initNotifications } from './notifications.js';
+
+function attachSmoothDetails(detailsEl) {
+  if (!detailsEl || detailsEl.dataset.smoothBound) return;
+  const summary = detailsEl.querySelector('summary');
+  if (!summary) return;
+  detailsEl.dataset.smoothBound = '1';
+
+  let activeAnim = null;
+
+  summary.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (activeAnim) {
+      activeAnim.cancel();
+      activeAnim = null;
+    }
+
+    if (isReducedMotionActive()) {
+      detailsEl.open = !detailsEl.open;
+      return;
+    }
+
+    const cs = getComputedStyle(detailsEl);
+    const padV =
+      parseFloat(cs.paddingTop) +
+      parseFloat(cs.paddingBottom) +
+      parseFloat(cs.borderTopWidth) +
+      parseFloat(cs.borderBottomWidth);
+
+    if (detailsEl.open) {
+      const startH = detailsEl.offsetHeight;
+      const endH = Math.ceil(summary.offsetHeight + padV);
+      detailsEl.style.overflow = 'hidden';
+
+      activeAnim = detailsEl.animate(
+        [{ height: `${startH}px` }, { height: `${endH}px` }],
+        { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+      activeAnim.onfinish = () => {
+        detailsEl.open = false;
+        detailsEl.style.height = '';
+        detailsEl.style.overflow = '';
+        activeAnim = null;
+      };
+      activeAnim.oncancel = () => {
+        detailsEl.style.height = '';
+        detailsEl.style.overflow = '';
+        activeAnim = null;
+      };
+    } else {
+      const startH = detailsEl.offsetHeight;
+      detailsEl.style.overflow = 'hidden';
+      detailsEl.open = true;
+      const endH = detailsEl.offsetHeight;
+
+      activeAnim = detailsEl.animate(
+        [{ height: `${startH}px` }, { height: `${endH}px` }],
+        { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+
+      Array.from(detailsEl.children).forEach((child) => {
+        if (child === summary) return;
+        child.animate(
+          [
+            { opacity: 0, transform: 'translateY(-4px)' },
+            { opacity: 1, transform: 'translateY(0)' },
+          ],
+          { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+        );
+      });
+
+      activeAnim.onfinish = () => {
+        detailsEl.style.height = '';
+        detailsEl.style.overflow = '';
+        activeAnim = null;
+      };
+      activeAnim.oncancel = () => {
+        detailsEl.style.height = '';
+        detailsEl.style.overflow = '';
+        activeAnim = null;
+      };
+    }
+  });
+}
 
 export function initUiPanels() {
-  const { cableManager, partsById, transformControls, gridGroup, scene, actions } = appState;
+  const { cableManager, actions } = appState;
 
+  const topbar = document.getElementById('topbar');
+  const topbarHoverHint = document.getElementById('topbarHoverHint');
   const leftDock = document.getElementById('left-dock');
   const rightDock = document.getElementById('right-dock');
+  const outlinerPane = document.getElementById('rightOutlinerPane');
+  const splitter = document.getElementById('rightDockSplitter');
   const btnExpandLeft = document.getElementById('btnExpandLeft');
   const btnExpandRight = document.getElementById('btnExpandRight');
   const caseModalOverlay = document.getElementById('caseModalOverlay');
   const caseCatalogGrid = document.getElementById('caseCatalogGrid');
   const projectTitleInput = document.getElementById('projectTitleInput');
+  const inspectorScroll = document.querySelector('.inspector-scroll');
 
-  function setAppView(view) {
+  const appDialogOverlay = document.getElementById('appDialogOverlay');
+  const appDialogTitle = document.getElementById('appDialogTitle');
+  const appDialogMessage = document.getElementById('appDialogMessage');
+  const appDialogInputWrap = document.getElementById('appDialogInputWrap');
+  const appDialogInput = document.getElementById('appDialogInput');
+  const btnAppDialogCancel = document.getElementById('btnAppDialogCancel');
+  const btnAppDialogConfirm = document.getElementById('btnAppDialogConfirm');
+  const btnCloseAppDialog = document.getElementById('btnCloseAppDialog');
+
+  initNotifications();
+  document.querySelectorAll('.faq-item').forEach(attachSmoothDetails);
+
+  // --- REUSABLE IN-APP CONFIRM / ALERT / PROMPT MODAL ---
+  let activeDialogResolve = null;
+  let activeDialogMode = 'confirm';
+
+  function closeAppDialog(accepted = false) {
+    if (!appDialogOverlay) return;
+    appDialogOverlay.classList.add('hidden');
+    appDialogInputWrap?.classList.add('hidden');
+    if (activeDialogResolve) {
+      const resolve = activeDialogResolve;
+      const mode = activeDialogMode;
+      activeDialogResolve = null;
+      activeDialogMode = 'confirm';
+      if (mode === 'prompt') {
+        resolve(accepted ? String(appDialogInput?.value ?? '') : null);
+      } else {
+        resolve(Boolean(accepted));
+      }
+    }
+  }
+
+  function showConfirmDialog({
+    title = 'Confirm Action',
+    message = '',
+    confirmLabel = 'Confirm',
+    confirmTone = 'rose',
+    cancelLabel = 'Cancel',
+    hideCancel = false,
+  } = {}) {
+    if (!appDialogOverlay) return Promise.resolve(false);
+    if (activeDialogResolve) {
+      closeAppDialog(false);
+    }
+
+    activeDialogMode = 'confirm';
+    if (appDialogTitle) appDialogTitle.textContent = title;
+    if (appDialogMessage) appDialogMessage.textContent = message;
+    appDialogInputWrap?.classList.add('hidden');
+
+    if (btnAppDialogCancel) {
+      btnAppDialogCancel.textContent = cancelLabel;
+      btnAppDialogCancel.classList.toggle('hidden', Boolean(hideCancel));
+    }
+
+    if (btnAppDialogConfirm) {
+      btnAppDialogConfirm.textContent = confirmLabel;
+      const toneClass = confirmTone ? `btn-${confirmTone}` : '';
+      btnAppDialogConfirm.className = `btn ${toneClass}`.trim();
+    }
+
+    appDialogOverlay.classList.remove('hidden');
+    setTimeout(() => {
+      if (hideCancel) btnAppDialogConfirm?.focus();
+      else btnAppDialogCancel?.focus();
+    }, 10);
+
+    return new Promise((resolve) => {
+      activeDialogResolve = resolve;
+    });
+  }
+
+  function showPromptDialog({
+    title = 'Enter Value',
+    message = '',
+    defaultValue = '',
+    placeholder = '',
+    confirmLabel = 'Save',
+    confirmTone = 'sage',
+    cancelLabel = 'Cancel',
+  } = {}) {
+    if (!appDialogOverlay) return Promise.resolve(null);
+    if (activeDialogResolve) {
+      closeAppDialog(false);
+    }
+
+    activeDialogMode = 'prompt';
+    if (appDialogTitle) appDialogTitle.textContent = title;
+    if (appDialogMessage) appDialogMessage.textContent = message;
+
+    if (appDialogInputWrap && appDialogInput) {
+      appDialogInputWrap.classList.remove('hidden');
+      appDialogInput.value = defaultValue ?? '';
+      appDialogInput.placeholder = placeholder ?? '';
+    }
+
+    if (btnAppDialogCancel) {
+      btnAppDialogCancel.textContent = cancelLabel;
+      btnAppDialogCancel.classList.remove('hidden');
+    }
+
+    if (btnAppDialogConfirm) {
+      btnAppDialogConfirm.textContent = confirmLabel;
+      const toneClass = confirmTone ? `btn-${confirmTone}` : '';
+      btnAppDialogConfirm.className = `btn ${toneClass}`.trim();
+    }
+
+    appDialogOverlay.classList.remove('hidden');
+    setTimeout(() => {
+      appDialogInput?.focus();
+      appDialogInput?.select();
+    }, 15);
+
+    return new Promise((resolve) => {
+      activeDialogResolve = resolve;
+    });
+  }
+
+  function showAlertDialog({
+    title = 'Notice',
+    message = '',
+    confirmLabel = 'OK',
+    confirmTone = 'sand',
+  } = {}) {
+    return showConfirmDialog({
+      title,
+      message,
+      confirmLabel,
+      confirmTone,
+      hideCancel: true,
+    });
+  }
+
+  btnAppDialogCancel?.addEventListener('click', () => closeAppDialog(false));
+  btnCloseAppDialog?.addEventListener('click', () => closeAppDialog(false));
+  btnAppDialogConfirm?.addEventListener('click', () => closeAppDialog(true));
+  appDialogInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      closeAppDialog(true);
+    }
+  });
+  appDialogOverlay?.addEventListener('click', (e) => {
+    if (e.target === appDialogOverlay) closeAppDialog(false);
+  });
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (!appDialogOverlay || appDialogOverlay.classList.contains('hidden')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAppDialog(false);
+      }
+    },
+    true
+  );
+
+  document.getElementById('btnExcavateBuild')?.addEventListener('click', async () => {
+    const hasAnything =
+      appState.placedParts.length > 0 ||
+      cableManager.cables.length > 0 ||
+      Boolean(appState.cyberCase);
+
+    if (!hasAnything) {
+      actions.showNotification?.({
+        id: 'excavate-empty',
+        tone: 'neutral',
+        title: 'Workbench Empty',
+        message: 'There are no parts, enclosures, or cables to excavate.',
+        duration: 2800,
+      });
+      return;
+    }
+
+    const confirmed = await showConfirmDialog({
+      title: 'Excavate Workbench?',
+      message:
+        'This removes all placed parts, enclosures, and cables from the workspace. Your Parts Tray and saved files stay intact, and you can still Undo (Ctrl+Z).',
+      confirmLabel: 'Excavate All',
+      confirmTone: 'rose',
+      cancelLabel: 'Keep Build',
+    });
+    if (!confirmed) return;
+
+    actions.excavateBuild?.();
+    actions.showNotification?.({
+      id: 'workbench-excavated',
+      tone: 'peach',
+      title: 'Workbench Excavated',
+      message: 'Cleared all parts, enclosures, and cables from the current build.',
+      duration: 3800,
+    });
+  });
+
+  // --- WINDOWS 11-STYLE AUTO-HIDE TOPBAR ON HOVER + STARTUP HINT BLINK ---
+  const TOPBAR_NEAR_PX = 26;
+  const TOPBAR_SUBBAR_EMPTY_PX = 34;
+  const TOPBAR_KEEP_OPEN_PX = 62;
+  const CLOSE_DELAY_MS = 120;
+  const LEAVE_DELAY_MS = 220;
+  const SUBBAR_CONTROL_PAD_X = 28;
+  const SUBBAR_CONTROL_PAD_Y = 18;
+  const SUBBAR_CONTROL_SELECTOR =
+    'button, input, select, textarea, a, .seg-group, .subbar-label, .shop-count-label, .shop-search-wrap, .wb-subbar-group, .wb-subbar-left, .wb-subbar-right, .topbar-lid-box, .topbar-slider-box, .autosave-badge, .settings-search-wrap, .settings-saved-pill, .settings-subbar-left, .settings-subbar-right';
+
+  let isTopbarOpen = false;
+  let hasSeenTopbar = false;
+  let closeDelayTimer = 0;
+  let hintDelayTimer = 0;
+  let lastPointerY = Infinity;
+  let lastInputWasKeyboard = false;
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Tab') lastInputWasKeyboard = true;
+    },
+    true
+  );
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      lastInputWasKeyboard = false;
+    },
+    true
+  );
+
+  function isTopbarBootLocked() {
+    return Boolean(topbar?.classList.contains('is-boot-intro'));
+  }
+
+  function hasPinnedTopbarFocus() {
+    if (!topbar) return false;
+    const active = document.activeElement;
+    if (!active || !topbar.contains(active)) return false;
+    const tag = active.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    return lastInputWasKeyboard;
+  }
+
+  function getActiveFixedSubbar() {
+    let subbar = null;
+    if (appState.currentView === 'shop') {
+      subbar = document.getElementById('storageSubbar');
+    } else if (appState.currentView === 'workbench') {
+      subbar = document.getElementById('workbenchSubbar');
+    } else if (appState.currentView === 'settings') {
+      subbar = document.getElementById('settingsSubbar');
+    }
+    if (!subbar || subbar.classList.contains('hidden')) return null;
+    return subbar;
+  }
+
+  function isNearFixedSubbarControl(subbar, clientX, clientY) {
+    if (!subbar) return false;
+    const items = subbar.querySelectorAll(SUBBAR_CONTROL_SELECTOR);
+    for (const el of items) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) continue;
+      if (
+        clientX >= r.left - SUBBAR_CONTROL_PAD_X &&
+        clientX <= r.right + SUBBAR_CONTROL_PAD_X &&
+        clientY >= r.top - SUBBAR_CONTROL_PAD_Y &&
+        clientY <= r.bottom + SUBBAR_CONTROL_PAD_Y
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function cancelCloseDelay() {
+    if (closeDelayTimer) {
+      clearTimeout(closeDelayTimer);
+      closeDelayTimer = 0;
+    }
+  }
+
+  function stopTopbarHint() {
+    if (hintDelayTimer) {
+      clearTimeout(hintDelayTimer);
+      hintDelayTimer = 0;
+    }
+    if (topbarHoverHint) {
+      topbarHoverHint.classList.remove('is-blinking');
+      topbarHoverHint.style.removeProperty('--hint-count');
+    }
+  }
+
+  function scheduleTopbarHint(blinkCount = 2, delayMs = 950) {
+    stopTopbarHint();
+    if (!topbarHoverHint || hasSeenTopbar || isTopbarOpen) return;
+    hintDelayTimer = setTimeout(() => {
+      hintDelayTimer = 0;
+      if (hasSeenTopbar || appState.currentView !== 'home' || isTopbarBootLocked() || isTopbarOpen) {
+        return;
+      }
+      topbarHoverHint.style.setProperty('--hint-count', String(Math.max(1, blinkCount)));
+      void topbarHoverHint.offsetWidth;
+      topbarHoverHint.classList.add('is-blinking');
+    }, delayMs);
+  }
+
+  topbarHoverHint?.addEventListener('animationend', () => {
+    topbarHoverHint.classList.remove('is-blinking');
+    topbarHoverHint.style.removeProperty('--hint-count');
+  });
+
+  function setTopbarOpen(open) {
+    const next = Boolean(open) && !isTopbarBootLocked();
+    if (next) {
+      hasSeenTopbar = true;
+      stopTopbarHint();
+    }
+    if (isTopbarOpen === next) return;
+    isTopbarOpen = next;
+    topbar?.classList.toggle('is-topbar-open', next);
+    document.body.classList.toggle('is-topbar-open', next);
+  }
+
+  function scheduleTopbarClose(delayMs = CLOSE_DELAY_MS) {
+    if (!isTopbarOpen || closeDelayTimer) return;
+    closeDelayTimer = setTimeout(() => {
+      closeDelayTimer = 0;
+      if (hasPinnedTopbarFocus() || lastPointerY <= TOPBAR_KEEP_OPEN_PX) {
+        return;
+      }
+      setTopbarOpen(false);
+    }, delayMs);
+  }
+
+  if (topbar) {
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+        lastPointerY = e.clientY;
+
+        if (isTopbarBootLocked()) {
+          cancelCloseDelay();
+          setTopbarOpen(false);
+          return;
+        }
+
+        if (isTopbarOpen) {
+          if (e.clientY <= TOPBAR_KEEP_OPEN_PX || topbar.matches(':hover') || hasPinnedTopbarFocus()) {
+            cancelCloseDelay();
+          } else {
+            scheduleTopbarClose(CLOSE_DELAY_MS);
+          }
+          return;
+        }
+
+        if (e.buttons !== 0) return;
+
+        const activeSubbar = getActiveFixedSubbar();
+        if (activeSubbar) {
+          if (
+            e.clientY <= TOPBAR_SUBBAR_EMPTY_PX &&
+            !isNearFixedSubbarControl(activeSubbar, e.clientX, e.clientY)
+          ) {
+            cancelCloseDelay();
+            setTopbarOpen(true);
+          }
+          return;
+        }
+
+        if (e.clientY <= TOPBAR_NEAR_PX) {
+          cancelCloseDelay();
+          setTopbarOpen(true);
+        }
+      },
+      { passive: true }
+    );
+
+    topbar.addEventListener('focusin', () => {
+      if (isTopbarBootLocked() || !hasPinnedTopbarFocus()) return;
+      cancelCloseDelay();
+      setTopbarOpen(true);
+    });
+
+    topbar.addEventListener('focusout', () => {
+      setTimeout(() => {
+        if (!hasPinnedTopbarFocus() && lastPointerY > TOPBAR_KEEP_OPEN_PX && !topbar.matches(':hover')) {
+          scheduleTopbarClose(CLOSE_DELAY_MS);
+        }
+      }, 0);
+    });
+
+    document.addEventListener('mouseleave', () => {
+      lastPointerY = Infinity;
+      if (isTopbarOpen && !hasPinnedTopbarFocus()) {
+        scheduleTopbarClose(LEAVE_DELAY_MS);
+      }
+    });
+
+    window.addEventListener('blur', () => {
+      lastPointerY = Infinity;
+      cancelCloseDelay();
+      setTopbarOpen(false);
+    });
+
+    window.addEventListener('df:boot-step', (e) => {
+      if (e?.detail?.step !== 'entered') return;
+      if (lastPointerY <= TOPBAR_NEAR_PX && !isTopbarBootLocked()) {
+        setTopbarOpen(true);
+      } else if (!hasSeenTopbar) {
+        scheduleTopbarHint(2, 950);
+      }
+    });
+  }
+
+  async function loadDeviceUsername() {
+    const userEl = document.getElementById('homeWelcomeUser');
+    const bootUserEl = document.getElementById('homeBootUsername');
+    let resolvedName = 'Builder';
+    try {
+      const res = await fetch('/api/system-user', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        const name = String(data?.username || '').trim();
+        if (name) {
+          resolvedName = name;
+          if (userEl) userEl.textContent = name;
+          if (bootUserEl) bootUserEl.textContent = name;
+        }
+      }
+    } catch {
+      // Fallback username stays "Builder"
+    } finally {
+      window.__dfBootSteps = window.__dfBootSteps || {};
+      window.__dfBootSteps.user = resolvedName;
+      window.dispatchEvent(
+        new CustomEvent('df:boot-step', { detail: { step: 'user', username: resolvedName } })
+      );
+    }
+  }
+
+  function syncTopbarContext() {
+    // Compatibility hook
+  }
+
+  // Resizable Outliner / Inspector vertical splitter
+  if (splitter && rightDock && outlinerPane) {
+    let draggingSplit = false;
+    splitter.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      draggingSplit = true;
+      splitter.classList.add('is-dragging');
+      splitter.setPointerCapture?.(e.pointerId);
+      e.preventDefault();
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!draggingSplit) return;
+      const dockRect = rightDock.getBoundingClientRect();
+      const maxH = Math.max(180, dockRect.height * 0.68);
+      const nextH = Math.max(130, Math.min(maxH, e.clientY - dockRect.top));
+      outlinerPane.style.height = `${Math.round(nextH)}px`;
+    });
+    const endSplit = () => {
+      if (!draggingSplit) return;
+      draggingSplit = false;
+      splitter.classList.remove('is-dragging');
+      actions.scheduleSessionSave?.();
+    };
+    window.addEventListener('pointerup', endSplit);
+    window.addEventListener('pointercancel', endSplit);
+  }
+
+  const VIEW_ORDER = { shop: 0, home: 1, workbench: 2, settings: 3 };
+  const ALL_VIEWS = ['home', 'shop', 'workbench', 'settings'];
+  let hasInitializedView = false;
+  let cancelActiveSwipe = null;
+
+  function setAppView(view, opts = {}) {
+    const prevView = appState.currentView;
+    if (hasInitializedView && prevView === view && !opts.force) {
+      return;
+    }
+
+    if (cancelActiveSwipe) {
+      cancelActiveSwipe();
+      cancelActiveSwipe = null;
+    }
+
     appState.currentView = view;
-    actions.hideContextMenu?.();
-    actions.hideHoverSpecs?.();
+
+    try {
+      actions.hideContextMenu?.();
+      actions.hideHoverSpecs?.();
+      actions.closeProjectsModal?.();
+      closeCaseModal();
+      closeAppDialog(false);
+    } catch (err) {
+      console.warn('View cleanup warning:', err);
+    }
 
     document.querySelectorAll('[data-app-view]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.appView === view);
     });
 
-    ['home', 'shop', 'workbench'].forEach((v) => {
-      const el = document.getElementById(`view-${v}`);
-      if (el) el.classList.toggle('active', v === view);
-    });
-
+    const isHome = view === 'home';
+    const isShop = view === 'shop';
     const isWB = view === 'workbench';
-    document.getElementById('workbenchTopTools').classList.toggle('hidden', !isWB);
-    document.getElementById('workbenchFileTools').classList.toggle('hidden', !isWB);
+    const isSettings = view === 'settings';
 
-    if (view === 'home') {
-      actions.refreshHomeSaves?.();
-    } else if (view === 'shop') {
-      actions.ensureThumbnailsStarted?.();
-      actions.renderTrayUIs?.();
-    } else if (view === 'workbench') {
-      actions.renderTrayUIs?.();
-      actions.resizeViewport?.();
-      requestAnimationFrame(() => actions.resizeViewport?.());
+    topbar?.classList.toggle('is-home', isHome);
+    if (!isHome) {
+      topbar?.classList.remove('is-boot-intro');
+      stopTopbarHint();
+    }
+    document.getElementById('workbenchSubbar')?.classList.toggle('hidden', !isWB);
+
+    const prevEl = prevView ? document.getElementById(`view-${prevView}`) : null;
+    const nextEl = document.getElementById(`view-${view}`);
+    if (prevView === 'home' && view !== 'home') {
+      prevEl?.classList.remove('is-boot-intro', 'is-boot-revealing');
+      prevEl?.classList.add('has-visited');
+    }
+    if (isHome && nextEl && !opts.preserveScroll) {
+      nextEl.scrollTop = 0;
+    }
+
+    const prefersReduced = isReducedMotionActive();
+    const canSwipe =
+      hasInitializedView &&
+      !opts.instant &&
+      !prefersReduced &&
+      prevEl &&
+      nextEl &&
+      prevView !== view &&
+      typeof nextEl.animate === 'function';
+
+    if (canSwipe) {
+      const dir =
+        opts.direction === 'left' || opts.direction === 'right'
+          ? opts.direction
+          : (VIEW_ORDER[view] ?? 1) < (VIEW_ORDER[prevView] ?? 1)
+            ? 'left'
+            : 'right';
+
+      ALL_VIEWS.forEach((v) => {
+        const el = document.getElementById(`view-${v}`);
+        if (!el) return;
+        el.classList.remove('is-swiping', 'is-swiping-out', 'is-swiping-in');
+        el.classList.toggle('active', v === view);
+      });
+
+      prevEl.classList.add('is-swiping', 'is-swiping-out');
+      nextEl.classList.add('is-swiping', 'is-swiping-in');
+
+      const outTarget = dir === 'left' ? 'translateX(42%)' : 'translateX(-42%)';
+      const inStart = dir === 'left' ? 'translateX(-100%)' : 'translateX(100%)';
+      const animOpts = {
+        duration: 500,
+        easing: 'cubic-bezier(0.32, 0.72, 0, 1)',
+        fill: 'forwards',
+      };
+
+      const outAnim = prevEl.animate(
+        [
+          { transform: 'translateX(0)', opacity: 1 },
+          { transform: outTarget, opacity: 0.25 },
+        ],
+        animOpts
+      );
+      const inAnim = nextEl.animate(
+        [
+          { transform: inStart, opacity: 0.92 },
+          { transform: 'translateX(0)', opacity: 1 },
+        ],
+        animOpts
+      );
+
+      let cleaned = false;
+      const cleanupSwipe = () => {
+        if (cleaned) return;
+        cleaned = true;
+        try {
+          outAnim.cancel();
+          inAnim.cancel();
+        } catch {}
+        prevEl.classList.remove('is-swiping', 'is-swiping-out', 'is-swiping-in');
+        nextEl.classList.remove('is-swiping', 'is-swiping-out', 'is-swiping-in');
+        cancelActiveSwipe = null;
+      };
+
+      cancelActiveSwipe = cleanupSwipe;
+      inAnim.onfinish = cleanupSwipe;
+      inAnim.oncancel = cleanupSwipe;
+    } else {
+      ALL_VIEWS.forEach((v) => {
+        const el = document.getElementById(`view-${v}`);
+        if (!el) return;
+        el.classList.remove('is-swiping', 'is-swiping-out', 'is-swiping-in');
+        el.classList.toggle('active', v === view);
+      });
+    }
+
+    hasInitializedView = true;
+
+    try {
+      if (isHome) {
+        const homeEl = document.getElementById('view-home');
+        if (homeEl && !opts.preserveScroll) homeEl.scrollTop = 0;
+      } else if (isShop) {
+        actions.ensureThumbnailsStarted?.();
+        actions.renderTrayUIs?.();
+      } else if (isWB) {
+        actions.renderTrayUIs?.();
+        actions.renderFavoritesUIs?.();
+        actions.syncSceneSettingsUi?.();
+        actions.syncTransformQuickBar?.();
+        actions.syncPinnedBar?.();
+        syncHistoryButtons();
+        updateStatusBar();
+        actions.resizeViewport?.();
+      } else if (isSettings) {
+        actions.refreshSettingsPage?.();
+      }
+      syncTopbarContext();
+      if (!opts.skipSessionSave) {
+        actions.scheduleSessionSave?.();
+      }
+    } catch (err) {
+      console.error('Error initializing view:', view, err);
     }
   }
 
   document.querySelectorAll('[data-app-view]').forEach((btn) => {
     btn.addEventListener('click', () => setAppView(btn.dataset.appView));
   });
-  document.getElementById('btnBrandHome').addEventListener('click', () => setAppView('home'));
+  document.getElementById('btnBrandHome')?.addEventListener('click', () => setAppView('home'));
 
-  projectTitleInput.addEventListener('input', (e) => {
-    appState.projectName = e.target.value;
+  document.getElementById('btnHomeTopProjects')?.addEventListener('click', () => {
+    actions.openProjectsModal?.();
   });
-  projectTitleInput.addEventListener('change', () => {
+  document.getElementById('btnHomeTopImport')?.addEventListener('click', () => {
+    document.getElementById('fileInput')?.click();
+  });
+
+  projectTitleInput?.addEventListener('input', (e) => {
+    appState.projectName = e.target.value;
+    syncTopbarContext();
+  });
+  projectTitleInput?.addEventListener('change', () => {
     appState.actions.scheduleAutosave?.();
+  });
+  projectTitleInput?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === 'Escape') {
+      projectTitleInput.blur();
+    }
   });
 
   document.getElementById('btnCollapseLeft').addEventListener('click', () => {
     leftDock.classList.add('collapsed');
     btnExpandLeft.classList.remove('hidden');
     actions.resizeViewport?.();
+    actions.scheduleSessionSave?.();
   });
   btnExpandLeft.addEventListener('click', () => {
     leftDock.classList.remove('collapsed');
     btnExpandLeft.classList.add('hidden');
     actions.resizeViewport?.();
+    actions.scheduleSessionSave?.();
   });
 
   document.getElementById('btnCollapseRight').addEventListener('click', () => {
     rightDock.classList.add('collapsed');
     btnExpandRight.classList.remove('hidden');
     actions.resizeViewport?.();
+    actions.scheduleSessionSave?.();
   });
   btnExpandRight.addEventListener('click', () => {
     rightDock.classList.remove('collapsed');
     btnExpandRight.classList.add('hidden');
     actions.resizeViewport?.();
+    actions.scheduleSessionSave?.();
   });
 
   function switchLeftTab(tabId) {
-    document.querySelectorAll('[data-left-tab]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.leftTab === tabId);
+    if (tabId === 'left-tab-outliner') {
+      rightDock.classList.remove('collapsed');
+      btnExpandRight.classList.add('hidden');
+      actions.resizeViewport?.();
+      actions.scheduleSessionSave?.();
+      return;
+    }
+    const targetTab = tabId === 'left-tab-favorites' ? 'left-tab-favorites' : 'left-tab-tray';
+    appState.activeLeftTab = targetTab;
+
+    document.querySelectorAll('[data-left-tab]').forEach((btn) => {
+      const active = btn.dataset.leftTab === targetTab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
     });
-    document.querySelectorAll('.left-tab-content').forEach((c) => {
-      c.classList.toggle('active', c.id === tabId);
-    });
+    document.getElementById('left-tab-tray')?.classList.toggle('active', targetTab === 'left-tab-tray');
+    document.getElementById('left-tab-favorites')?.classList.toggle('active', targetTab === 'left-tab-favorites');
+
+    leftDock.classList.remove('collapsed');
+    btnExpandLeft.classList.add('hidden');
+    actions.resizeViewport?.();
+    actions.scheduleSessionSave?.();
   }
 
   document.querySelectorAll('[data-left-tab]').forEach((btn) => {
@@ -92,52 +820,141 @@ export function initUiPanels() {
   });
 
   function syncRightPanelVisibility() {
-    const hasSelection = Boolean(appState.selectedPart || cableManager.selectedCableId);
-    const showCase = appState.activeRightTab === 'inspector-case' || !hasSelection;
-    document.getElementById('caseInspectorContainer').classList.toggle('hidden', !showCase);
+    const hasPart = Boolean(appState.selectedPart) || appState.selectedParts.length > 0;
+    const hasMulti = appState.selectedParts.length > 1;
+    const hasCable = Boolean(cableManager.selectedCableId);
 
-    if (appState.activeRightTab === 'inspector-case') {
-      document.getElementById('inspectorPanel').classList.add('hidden');
-      document.getElementById('cableInspectorPanel').classList.add('hidden');
-    } else {
-      document.getElementById('inspectorPanel').classList.toggle('hidden', !appState.selectedPart);
-      document
-        .getElementById('cableInspectorPanel')
-        .classList.toggle('hidden', !cableManager.selectedCableId);
+    document.getElementById('railTabCables')?.classList.toggle('hidden', !hasCable);
+
+    let tab = appState.activeRightTab || 'inspector-selection';
+    if (tab === 'inspector-cables' && !hasCable) {
+      tab = 'inspector-selection';
+      appState.activeRightTab = tab;
+      document.querySelectorAll('[data-right-tab]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.rightTab === tab);
+      });
     }
+
+    document
+      .getElementById('inspectorPanel')
+      ?.classList.toggle('hidden', tab !== 'inspector-selection' || !hasPart || hasMulti);
+    document
+      .getElementById('multiSelectPanel')
+      ?.classList.toggle('hidden', tab !== 'inspector-selection' || !hasMulti);
+    document
+      .getElementById('selectionEmptyHint')
+      ?.classList.toggle('hidden', tab !== 'inspector-selection' || hasPart);
+
+    document
+      .getElementById('hardwarePanel')
+      ?.classList.toggle('hidden', tab !== 'inspector-hardware' || !appState.selectedPart);
+    document
+      .getElementById('hardwareEmptyHint')
+      ?.classList.toggle('hidden', tab !== 'inspector-hardware' || Boolean(appState.selectedPart));
+
+    document.getElementById('cableInspectorPanel')?.classList.toggle('hidden', tab !== 'inspector-cables' || !hasCable);
+
+    document.getElementById('sceneInspectorContainer')?.classList.toggle('hidden', tab !== 'inspector-scene');
+    document.getElementById('toolsInspectorContainer')?.classList.toggle('hidden', tab !== 'inspector-tools');
+
+    actions.syncPinnedBar?.();
   }
 
   function switchRightTab(tabId) {
-    appState.activeRightTab = tabId;
+    let resolved = tabId;
+    if (resolved === 'inspector-case') {
+      resolved = appState.activeCasePart ? 'inspector-hardware' : 'inspector-scene';
+    }
+    if (resolved === 'inspector-cables' && !cableManager.selectedCableId) {
+      resolved = 'inspector-selection';
+    }
+    const changed = appState.activeRightTab !== resolved;
+    appState.activeRightTab = resolved;
     document.querySelectorAll('[data-right-tab]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.rightTab === tabId);
+      b.classList.toggle('active', b.dataset.rightTab === resolved);
     });
     syncRightPanelVisibility();
+    if (changed && inspectorScroll) {
+      inspectorScroll.classList.remove('is-tab-in');
+      void inspectorScroll.offsetWidth;
+      inspectorScroll.classList.add('is-tab-in');
+    }
+    actions.scheduleSessionSave?.();
   }
 
   document.querySelectorAll('[data-right-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchRightTab(btn.dataset.rightTab));
   });
 
+  document.getElementById('btnJumpHardwareTab')?.addEventListener('click', () => {
+    switchRightTab('inspector-hardware');
+  });
+
   function switchSidebarTab(tabId) {
     if (tabId === 'tab-case') {
-      switchRightTab('inspector-case');
-    } else if (tabId === 'tab-cables' || tabId === 'tab-parts') {
+      if (appState.activeCasePart) {
+        actions.selectPart(appState.activeCasePart);
+        switchRightTab('inspector-hardware');
+      } else {
+        switchRightTab('inspector-scene');
+      }
+    } else if (tabId === 'tab-cables') {
+      switchRightTab('inspector-cables');
+    } else if (tabId === 'tab-parts') {
       switchRightTab('inspector-selection');
     }
   }
 
-  document.getElementById('btnUndo').addEventListener('click', () => undo());
-  document.getElementById('btnRedo').addEventListener('click', () => redo());
+  document.getElementById('btnUndo')?.addEventListener('click', () => undo());
+  document.getElementById('btnRedo')?.addEventListener('click', () => redo());
+  appState.transformControls?.addEventListener?.('dragging-changed', () => {
+    syncHistoryButtons();
+  });
+
+  function updateStatusBar() {
+    const partsEl = document.getElementById('statusPartsCount');
+    const cablesEl = document.getElementById('statusCablesCount');
+    const selEl = document.getElementById('statusSelectedLabel');
+
+    if (partsEl) {
+      const n = appState.placedParts.length;
+      partsEl.textContent = `${n} ${n === 1 ? 'part' : 'parts'}`;
+    }
+    if (cablesEl) {
+      const c = cableManager.cables.length;
+      cablesEl.textContent = `${c} ${c === 1 ? 'cable' : 'cables'}`;
+    }
+    if (selEl) {
+      if (appState.selectedParts.length > 1) {
+        selEl.textContent = `${appState.selectedParts.length} parts (${appState.selectedPart?.name || ''})`;
+      } else if (appState.selectedPart) {
+        selEl.textContent = appState.selectedPart.isLocked
+          ? `${appState.selectedPart.name} (Locked)`
+          : appState.selectedPart.name;
+      } else if (cableManager.selectedCableId) {
+        const cObj = cableManager.cables.find((c) => c.id === cableManager.selectedCableId);
+        selEl.textContent = cObj?.label || `Cable #${cableManager.selectedCableId}`;
+      } else {
+        selEl.textContent = 'No Selection';
+      }
+    }
+
+    actions.syncTransformQuickBar?.();
+    actions.syncPinnedBar?.();
+    syncHistoryButtons();
+    syncTopbarContext();
+    actions.scheduleSessionSave?.();
+  }
 
   function renderCaseCatalogModal() {
     caseCatalogGrid.innerHTML = '';
     const activeType = appState.cyberCase?.config.caseType || null;
 
-    CASE_CATALOG.forEach((preset) => {
+    CASE_CATALOG.forEach((preset, idx) => {
       const c = preset.config;
       const card = document.createElement('button');
       card.className = `case-card ${preset.type === activeType ? 'active' : ''}`;
+      card.style.setProperty('--stagger', `${Math.min(idx, 10) * 24}ms`);
       card.innerHTML = `
         <div class="case-card-top">
           <span class="case-card-title">${preset.name}</span>
@@ -152,15 +969,17 @@ export function initUiPanels() {
           appState.activeCasePart.type = `case_${preset.type}`;
           appState.activeCasePart.name = preset.name;
           appState.activeCasePart.setSelected(appState.selectedPart === appState.activeCasePart);
-          syncUiFromConfig();
+          actions.syncUiFromConfig?.();
           actions.renderPartsList();
           actions.updateInspectorValues();
+          syncTopbarContext();
           appState.cablesDirty = true;
           closeCaseModal();
           recordHistory();
         } else {
           closeCaseModal();
           actions.spawnPart(`case_${preset.type}`);
+          syncTopbarContext();
         }
       });
       caseCatalogGrid.appendChild(card);
@@ -173,423 +992,49 @@ export function initUiPanels() {
   }
 
   function closeCaseModal() {
-    caseModalOverlay.classList.add('hidden');
+    caseModalOverlay?.classList.add('hidden');
   }
 
-  document.getElementById('btnOpenCaseModal').addEventListener('click', openCaseModal);
-  document.getElementById('btnSwitchCasePanel').addEventListener('click', openCaseModal);
-  document.getElementById('btnCloseCaseModal').addEventListener('click', closeCaseModal);
+  document.getElementById('btnOpenCaseModal')?.addEventListener('click', openCaseModal);
+  document.getElementById('btnSwitchCasePanel')?.addEventListener('click', openCaseModal);
+  document.getElementById('btnCloseCaseModal')?.addEventListener('click', closeCaseModal);
   caseModalOverlay.addEventListener('click', (e) => {
     if (e.target === caseModalOverlay) closeCaseModal();
   });
 
-  document.getElementById('outlinerCaseItem').addEventListener('click', () => {
+  document.getElementById('outlinerCaseItem')?.addEventListener('click', (e) => {
+    if (e.target.closest('.outliner-icon-btn')) return;
     if (appState.activeCasePart) {
-      actions.selectPart(appState.activeCasePart);
+      actions.selectPart(appState.activeCasePart, { additive: e.shiftKey });
     } else {
       openCaseModal();
     }
   });
 
-  function updateCableInspectorValues() {
-    const cable = cableManager.cables.find((c) => c.id === cableManager.selectedCableId);
-    const panel = document.getElementById('cableInspectorPanel');
-    if (!cable) {
-      panel.classList.add('hidden');
-      syncRightPanelVisibility();
-      return;
-    }
-    if (appState.activeRightTab === 'inspector-selection') {
-      panel.classList.remove('hidden');
-    }
-    const mm = cable.totalLengthMm || 0;
-    const exitLead = cable.exitLead ?? 2;
-    document.getElementById('cableLengthReadout').textContent = `${mm.toFixed(1)} mm (${(mm / 25.4).toFixed(2)}")`;
-    document.getElementById('cablePlugLenInput').value = cable.plugLength;
-    document.getElementById('cablePlugLenVal').textContent = `${cable.plugLength} mm`;
-    document.getElementById('cableExitLeadInput').value = exitLead;
-    document.getElementById('cableExitLeadVal').textContent = `${exitLead} mm`;
-    document.getElementById('btnRemoveBendPt').disabled = cable.waypoints.length <= 1;
-
-    const harnessBox = document.getElementById('cableHarnessHelpers');
-    if (harnessBox) {
-      harnessBox.classList.toggle('hidden', !cable.harnessId);
-      if (cable.harnessId) {
-        document.getElementById('cableHarnessLabel').textContent =
-          `4-Pin JST Splitter (${cable.branchLabel || `Pin ${(cable.branchIndex ?? 0) + 1}`})`;
-      }
-    }
-
-    const hasFreeEnd = Boolean(cable.freeEndGroup);
-    document.getElementById('cableFreeEndHelpers').classList.toggle('hidden', !hasFreeEnd);
-    document.getElementById('cableConnectedHelpers').classList.toggle('hidden', hasFreeEnd);
-
-    if (hasFreeEnd) {
-      document
-        .getElementById('btnEditFreeUsbEnd')
-        .classList.toggle('btn-sky', appState.cableGizmoTarget === 'freeEnd');
-      document
-        .getElementById('btnEditCableBend')
-        .classList.toggle('btn-sky', appState.cableGizmoTarget === 'waypoint');
-    }
-  }
-
-  function renderCablesList() {
-    const list = document.getElementById('cablesList');
-    document.getElementById('cableCount').textContent = cableManager.cables.length;
-    list.innerHTML = '';
-
-    if (cableManager.cables.length === 0) {
-      list.innerHTML = '<div class="empty-msg">Click any port or breadboard hole in 3D to route a wire.</div>';
-      return;
-    }
-
-    cableManager.cables.forEach((c) => {
-      const pA = partsById.get(c.fromPartId);
-      const pB = c.toPartId ? partsById.get(c.toPartId) : null;
-      const freeLabel = `Floating ${CONNECTOR_LABELS[c.freeEndKind] || 'Plug'}`;
-      const destPort = c.toPortId?.startsWith('bb_') ? ` (${c.toPortId.slice(3)})` : '';
-      const destLabel = c.freeEndGroup ? freeLabel : `${pB?.name || '?'}${destPort}`;
-      const srcTag = c.branchLabel ? ` [${c.branchLabel.split(':')[0]}]` : c.fromPortId?.startsWith('bb_') ? ` (${c.fromPortId.slice(3)})` : '';
-      const row = document.createElement('div');
-      row.className = `part-item ${cableManager.selectedCableId === c.id ? 'selected' : ''}`;
-      const lenTxt = c.totalLengthMm ? `${Math.round(c.totalLengthMm)}mm` : c.type.toUpperCase();
-      row.innerHTML = `<span>${pA?.name || '?'}${srcTag} → ${destLabel}</span><span class="part-tag tag-peach">${lenTxt}</span>`;
-      row.addEventListener('click', () =>
-        selectCable(c.id, 0, c.freeEndGroup ? 'freeEnd' : 'waypoint')
-      );
-      row.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        actions.showCableContextMenu?.(c.id, 0, Boolean(c.freeEndGroup), e.clientX, e.clientY);
-      });
-      list.appendChild(row);
-    });
-  }
-
-  function selectCable(id, waypointIdx = 0, target = 'waypoint') {
-    if (id && appState.selectedPart) {
-      appState.selectedPart.setSelected(false);
-      appState.selectedPart = null;
-      document.getElementById('inspectorPanel').classList.add('hidden');
-      actions.renderPartsList();
-    }
-
-    transformControls.showX = true;
-    transformControls.showY = true;
-    transformControls.showZ = true;
-
-    cableManager.selectCable(id, waypointIdx);
-    const freeEndGroup = id ? cableManager.getFreeEndGroup(id) : null;
-    if (target === 'freeEnd' && freeEndGroup) {
-      appState.cableGizmoTarget = 'freeEnd';
-      if (!appState.holeMode && !appState.pendingCableDraft && !appState.pendingPlugDraft) {
-        transformControls.attach(freeEndGroup);
-      }
-    } else {
-      appState.cableGizmoTarget = 'waypoint';
-      const wpMesh = cableManager.getActiveWaypointMesh();
-      if (wpMesh) {
-        actions.setGizmoMode('translate');
-        if (!appState.holeMode && !appState.pendingCableDraft && !appState.pendingPlugDraft) {
-          transformControls.attach(wpMesh);
-        }
-      } else if (!appState.selectedPart) {
-        transformControls.detach();
-      }
-    }
-
-    if (id) {
-      switchRightTab('inspector-selection');
-    } else {
-      syncRightPanelVisibility();
-    }
-
-    updateCableInspectorValues();
-    renderCablesList();
-  }
-
-  document.getElementById('btnEditFreeUsbEnd').addEventListener('click', () => {
-    if (!cableManager.selectedCableId) return;
-    selectCable(cableManager.selectedCableId, cableManager.selectedWaypointIdx, 'freeEnd');
-  });
-
-  document.getElementById('btnEditCableBend').addEventListener('click', () => {
-    if (!cableManager.selectedCableId) return;
-    selectCable(cableManager.selectedCableId, cableManager.selectedWaypointIdx, 'waypoint');
-  });
-
-  document.getElementById('btnAttachFreeEnd').addEventListener('click', () => {
-    if (!cableManager.selectedCableId) return;
-    actions.startAttachFreeEnd(cableManager.selectedCableId);
-  });
-
-  document.getElementById('btnDetachCableEnd').addEventListener('click', () => {
-    if (!cableManager.selectedCableId) return;
-    scene.updateMatrixWorld(true);
-    if (cableManager.detachToPortToFreeEnd(cableManager.selectedCableId, partsById)) {
-      cableManager.updateAll(partsById);
-      selectCable(cableManager.selectedCableId, 0, 'freeEnd');
-      renderCablesList();
-      recordHistory();
-    }
-  });
-
-  document.getElementById('btnAddBendPt').addEventListener('click', () => {
-    if (!cableManager.selectedCableId) return;
-    cableManager.addBendPoint(cableManager.selectedCableId);
-    cableManager.updateAll(partsById);
-    selectCable(cableManager.selectedCableId, cableManager.selectedWaypointIdx, 'waypoint');
-    recordHistory();
-  });
-
-  document.getElementById('btnRemoveBendPt').addEventListener('click', () => {
-    if (!cableManager.selectedCableId) return;
-    cableManager.removeLastBendPoint(cableManager.selectedCableId);
-    cableManager.updateAll(partsById);
-    selectCable(cableManager.selectedCableId, cableManager.selectedWaypointIdx, 'waypoint');
-    recordHistory();
-  });
-
-  document.getElementById('btnShortenCable').addEventListener('click', () => {
-    if (!cableManager.selectedCableId) return;
-    cableManager.scaleWaypointsOffset(cableManager.selectedCableId, 0.7);
-    cableManager.updateAll(partsById);
-    updateCableInspectorValues();
-    renderCablesList();
-    recordHistory();
-  });
-
-  document.getElementById('btnLengthenCable').addEventListener('click', () => {
-    if (!cableManager.selectedCableId) return;
-    const cable = cableManager.cables.find((c) => c.id === cableManager.selectedCableId);
-    if (cable) {
-      const maxMag = Math.max(...cable.waypoints.map((w) => Math.hypot(...w.offset)));
-      if (maxMag < 3) {
-        cable.waypoints.forEach((w) => (w.offset = [0, 14, 0]));
-      } else {
-        cableManager.scaleWaypointsOffset(cableManager.selectedCableId, 1.35);
-      }
-    }
-    cableManager.updateAll(partsById);
-    updateCableInspectorValues();
-    renderCablesList();
-    recordHistory();
-  });
-
-  document.getElementById('cablePlugLenInput').addEventListener('input', (e) => {
-    const cable = cableManager.cables.find((c) => c.id === cableManager.selectedCableId);
-    if (!cable) return;
-    cable.plugLength = Number(e.target.value);
-    cableManager.updateAll(partsById);
-    updateCableInspectorValues();
-    renderCablesList();
-  });
-  document.getElementById('cablePlugLenInput').addEventListener('change', () => recordHistory());
-
-  document.getElementById('cableExitLeadInput').addEventListener('input', (e) => {
-    const cable = cableManager.cables.find((c) => c.id === cableManager.selectedCableId);
-    if (!cable) return;
-    cable.exitLead = Number(e.target.value);
-    cableManager.updateAll(partsById);
-    updateCableInspectorValues();
-    renderCablesList();
-  });
-  document.getElementById('cableExitLeadInput').addEventListener('change', () => recordHistory());
-
-  document.getElementById('btnDeleteCable').addEventListener('click', () => {
-    if (!cableManager.selectedCableId) return;
-    cableManager.removeCable(cableManager.selectedCableId);
-    selectCable(null);
-    renderCablesList();
-    recordHistory();
-  });
-
-  document.getElementById('btnDeleteHarness')?.addEventListener('click', () => {
-    const cable = cableManager.cables.find((c) => c.id === cableManager.selectedCableId);
-    if (!cable?.harnessId) return;
-    cableManager.removeHarness(cable.harnessId);
-    selectCable(null);
-    renderCablesList();
-    recordHistory();
-  });
-
-  const lidSlider = document.getElementById('lidAngleSlider');
-  const lidAngleVal = document.getElementById('lidAngleVal');
-  const btnCloseLid = document.getElementById('btnCloseLid');
-  const btnOpenLid = document.getElementById('btnOpenLid');
-  const chkRubberLiner = document.getElementById('chkRubberLiner');
-  const chkClearanceBox = document.getElementById('chkClearanceBox');
-  const chkGrid = document.getElementById('chkGrid');
-  const viewModeSelect = document.getElementById('viewModeSelect');
-
-  const dimInnerW = document.getElementById('dimInnerW');
-  const dimInnerD = document.getElementById('dimInnerD');
-  const dimBaseH = document.getElementById('dimBaseH');
-  const dimLidH = document.getElementById('dimLidH');
-  const dimWall = document.getElementById('dimWall');
-  const dimLiner = document.getElementById('dimLiner');
-  const dimCornerR = document.getElementById('dimCornerR');
-
-  function updateReadout() {
-    if (!appState.cyberCase) {
-      document.getElementById('readWidth').textContent = '--';
-      document.getElementById('readDepth').textContent = '--';
-      document.getElementById('readBaseH').textContent = '--';
-      document.getElementById('readLidH').textContent = '--';
-      document.getElementById('readTotalH').textContent = '--';
-      return;
-    }
-    const u = appState.cyberCase.getUsableDimensions();
-    const toIn = (mm) => (mm / 25.4).toFixed(2);
-    document.getElementById('readWidth').textContent = `${u.width.toFixed(1)} mm (${toIn(u.width)}")`;
-    document.getElementById('readDepth').textContent = `${u.depth.toFixed(1)} mm (${toIn(u.depth)}")`;
-    document.getElementById('readBaseH').textContent = `${u.baseHeight.toFixed(1)} mm (${toIn(u.baseHeight)}")`;
-    document.getElementById('readLidH').textContent = `${u.lidHeight.toFixed(1)} mm (${toIn(u.lidHeight)}")`;
-    document.getElementById('readTotalH').textContent = `${u.totalHeight.toFixed(1)} mm (${toIn(u.totalHeight)}")`;
-  }
-
-  function updateLidQuickButtons(deg) {
-    btnCloseLid.classList.toggle('active', deg === 0);
-    btnOpenLid.classList.toggle('active', deg === 95);
-  }
-
-  function syncUiFromConfig() {
-    const cCase = appState.cyberCase;
-    const hasCase = Boolean(cCase);
-
-    lidSlider.disabled = !hasCase;
-    btnCloseLid.disabled = !hasCase;
-    btnOpenLid.disabled = !hasCase;
-    chkClearanceBox.disabled = !hasCase;
-    viewModeSelect.disabled = !hasCase;
-    document.getElementById('btnApplyDims').disabled = !hasCase;
-    document.getElementById('btnResetDims').disabled = !hasCase;
-
-    if (!hasCase) {
-      document.getElementById('activeCaseNameBadge').textContent = 'None (Add Case)';
-      document.getElementById('outlinerCaseLabel').textContent = 'No Case Placed (Click to Add)';
-      document.getElementById('casePanelTitle').textContent = 'No Enclosure Placed';
-      document.getElementById('casePanelDesc').textContent =
-        'Open workbench mode. Click "Add Case" or place any case from Parts Storage (Cases bin).';
-      document.getElementById('btnSwitchCasePanel').textContent = 'Add Case';
-      chkRubberLiner.disabled = true;
-      updateReadout();
-      actions.renderCaseHolesList();
-      return;
-    }
-
-    const c = cCase.config;
-    const preset = getCasePreset(c.caseType || 'evergreen58');
-
-    document.getElementById('activeCaseNameBadge').textContent = preset.name;
-    document.getElementById('outlinerCaseLabel').textContent = appState.activeCasePart?.name || preset.name;
-    document.getElementById('casePanelTitle').textContent = appState.activeCasePart?.name || preset.name;
-    document.getElementById('casePanelDesc').textContent = preset.description;
-    document.getElementById('btnSwitchCasePanel').textContent = 'Change Case';
-
-    lidSlider.value = c.lidAngleDeg;
-    lidAngleVal.textContent = `${c.lidAngleDeg}°`;
-    updateLidQuickButtons(c.lidAngleDeg);
-
-    chkRubberLiner.checked = c.showLiner;
-    chkRubberLiner.disabled = c.linerThickness <= 0.2 || c.caseStyle === 'open_frame';
-    chkClearanceBox.checked = c.showClearanceBox;
-    viewModeSelect.value = c.viewMode;
-
-    dimInnerW.value = c.innerWidth;
-    dimInnerD.value = c.innerDepth;
-    dimBaseH.value = c.baseInnerHeight;
-    dimLidH.value = c.lidInnerHeight;
-    dimWall.value = c.wallThickness;
-    dimLiner.value = c.linerThickness;
-    dimCornerR.value = c.cornerRadius;
-
-    updateReadout();
-    actions.renderCaseHolesList();
-  }
-
-  lidSlider.addEventListener('input', (e) => {
-    if (!appState.cyberCase) return;
-    const deg = Number(e.target.value);
-    lidAngleVal.textContent = `${deg}°`;
-    updateLidQuickButtons(deg);
-    appState.cyberCase.setLidAngle(deg);
-    appState.cablesDirty = true;
-  });
-
-  btnCloseLid.addEventListener('click', () => {
-    if (!appState.cyberCase) return;
-    lidSlider.value = 0;
-    lidAngleVal.textContent = '0°';
-    updateLidQuickButtons(0);
-    appState.cyberCase.setLidAngle(0);
-    appState.cablesDirty = true;
-  });
-
-  btnOpenLid.addEventListener('click', () => {
-    if (!appState.cyberCase) return;
-    lidSlider.value = 95;
-    lidAngleVal.textContent = '95°';
-    updateLidQuickButtons(95);
-    appState.cyberCase.setLidAngle(95);
-    appState.cablesDirty = true;
-  });
-
-  chkRubberLiner.addEventListener('change', (e) => {
-    if (!appState.cyberCase) return;
-    appState.cyberCase.setShowLiner(e.target.checked);
-    updateReadout();
-    recordHistory();
-  });
-  chkClearanceBox.addEventListener('change', (e) => {
-    if (!appState.cyberCase) return;
-    appState.cyberCase.setShowClearanceBox(e.target.checked);
-  });
-  chkGrid.addEventListener('change', (e) => (gridGroup.visible = e.target.checked));
-  viewModeSelect.addEventListener('change', (e) => {
-    if (!appState.cyberCase) return;
-    appState.cyberCase.setViewMode(e.target.value);
-  });
-
-  document.getElementById('btnApplyDims').addEventListener('click', () => {
-    if (!appState.cyberCase) return;
-    const cCase = appState.cyberCase;
-    const preset = getCasePreset(cCase.config.caseType || 'evergreen58').config;
-    cCase.config.innerWidth = Math.max(40, parseFloat(dimInnerW.value) || preset.innerWidth);
-    cCase.config.innerDepth = Math.max(40, parseFloat(dimInnerD.value) || preset.innerDepth);
-    cCase.config.baseInnerHeight = Math.max(15, parseFloat(dimBaseH.value) || preset.baseInnerHeight);
-    cCase.config.lidInnerHeight = Math.max(8, parseFloat(dimLidH.value) || preset.lidInnerHeight);
-    cCase.config.wallThickness = Math.max(1, parseFloat(dimWall.value) || preset.wallThickness);
-    cCase.config.linerThickness = Math.max(0, parseFloat(dimLiner.value) ?? preset.linerThickness);
-    cCase.config.cornerRadius = Math.max(2, parseFloat(dimCornerR.value) || preset.cornerRadius);
-    cCase.rebuild();
-    syncUiFromConfig();
-    actions.updateInspectorValues?.();
-    appState.cablesDirty = true;
-    recordHistory();
-  });
-
-  document.getElementById('btnResetDims').addEventListener('click', () => {
-    if (!appState.cyberCase) return;
-    appState.cyberCase.setCasePreset(appState.cyberCase.config.caseType || 'evergreen58');
-    syncUiFromConfig();
-    actions.updateInspectorValues?.();
-    appState.cablesDirty = true;
-    recordHistory();
-  });
+  document.getElementById('btnOutlinerAddCase')?.addEventListener('click', openCaseModal);
 
   Object.assign(actions, {
     setAppView,
+    setTopbarOpen,
     switchLeftTab,
     switchRightTab,
     switchSidebarTab,
     syncRightPanelVisibility,
+    syncTopbarContext,
     openCaseModal,
     closeCaseModal,
-    updateCableInspectorValues,
-    selectCable,
-    renderCablesList,
-    updateReadout,
-    syncUiFromConfig,
+    updateStatusBar,
+    showConfirmDialog,
+    showPromptDialog,
+    showAlertDialog,
   });
+
+  loadDeviceUsername();
+  syncTopbarContext();
+  syncHistoryButtons();
+
+  initCableInspectorPanel();
+  initCaseSettingsPanel();
+  initFitBomPanel();
+  initPinnedBar();
 }

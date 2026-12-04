@@ -1,3 +1,4 @@
+// src/parts/PartInstance.js
 import * as THREE from 'three';
 import { PART_CATALOG, PART_BUILDERS } from './index.js';
 import { disposeObject } from './helpers.js';
@@ -331,6 +332,7 @@ export class PartInstance {
 
   _rebuildSelectionOutline() {
     const wasSelected = Boolean(this.selectionOutline?.visible);
+    const prevHex = this.selectionOutline?.material?.color?.getHex() ?? 0xcfc08e;
     if (this.selectionOutline) {
       this.visualGroup.remove(this.selectionOutline);
       this.selectionOutline.geometry.dispose();
@@ -372,7 +374,7 @@ export class PartInstance {
 
     this.selectionOutline = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x + 1.5, size.y + 1.5, size.z + 1.5)),
-      new THREE.LineBasicMaterial({ color: 0xcfc08e })
+      new THREE.LineBasicMaterial({ color: prevHex })
     );
     this.selectionOutline.position.copy(center);
     this.selectionOutline.visible = wasSelected;
@@ -432,8 +434,12 @@ export class PartInstance {
     });
   }
 
-  setSelected(selected) {
-    if (this.selectionOutline) this.selectionOutline.visible = selected;
+  setSelected(selected, isPrimary = true) {
+    if (!this.selectionOutline) return;
+    this.selectionOutline.visible = Boolean(selected);
+    if (selected) {
+      this.selectionOutline.material.color.setHex(isPrimary ? 0xcfc08e : 0x9ec4a6);
+    }
   }
 
   serialize() {

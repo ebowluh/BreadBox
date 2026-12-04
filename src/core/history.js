@@ -1,5 +1,18 @@
+// src/core/history.js
 import { appState } from './state.js';
 import { isCasePartType } from '../parts/casePart.js';
+
+export function syncHistoryButtons() {
+  const btnUndo = document.getElementById('btnUndo');
+  const btnRedo = document.getElementById('btnRedo');
+  const busy = Boolean(appState.transformControls?.dragging || appState.holeDrag);
+  if (btnUndo) {
+    btnUndo.disabled = busy || appState.undoStack.length <= 1;
+  }
+  if (btnRedo) {
+    btnRedo.disabled = busy || appState.redoStack.length === 0;
+  }
+}
 
 export function captureHistoryEntry() {
   return {
@@ -24,6 +37,7 @@ export function recordHistory() {
     prev.selectedCableId = entry.selectedCableId;
     prev.selectedWaypointIdx = entry.selectedWaypointIdx;
     prev.cableGizmoTarget = entry.cableGizmoTarget;
+    syncHistoryButtons();
     return;
   }
   appState.undoStack.push(entry);
@@ -31,6 +45,7 @@ export function recordHistory() {
     appState.undoStack.shift();
   }
   appState.redoStack.length = 0;
+  syncHistoryButtons();
   appState.actions.scheduleAutosave?.();
 }
 
@@ -107,6 +122,8 @@ export function restoreHistoryEntry(entry) {
   actions.renderCablesList();
   actions.renderCaseHolesList();
   actions.updateCableInspectorValues();
+  actions.updateStatusBar?.();
+  syncHistoryButtons();
   actions.scheduleAutosave?.();
   appState.cablesDirty = false;
 }

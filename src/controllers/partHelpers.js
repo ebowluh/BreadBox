@@ -1,5 +1,4 @@
-
-
+// src/controllers/partHelpers.js
 import * as THREE from 'three';
 import { appState } from '../core/state.js';
 import { recordHistory } from '../core/history.js';
@@ -14,6 +13,16 @@ export function initPartHelpers() {
   const dimPartW = document.getElementById('dimPartW');
   const dimPartD = document.getElementById('dimPartD');
   const targetUsbPortSelect = document.getElementById('targetUsbPortSelect');
+
+  function notifyMissingTarget(title, message) {
+    actions.showNotification?.({
+      id: `helper-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      tone: 'sand',
+      title,
+      message,
+      duration: 4200,
+    });
+  }
 
   function snapHeatsinkOntoPi(heatsinkPart, piPart) {
     if (heatsinkPart.mountTarget !== piPart.mountTarget) {
@@ -39,173 +48,12 @@ export function initPartHelpers() {
     heatsinkPart.group.quaternion.copy(parentWorldQuat.invert().multiply(piWorldQuat));
   }
 
-  document.getElementById('btnPlace4Standoffs').addEventListener('click', () => {
-    const cCase = appState.cyberCase;
-    const usable = cCase ? cCase.getUsableDimensions() : { width: 190, depth: 95 };
-    const floorY = cCase ? cCase.getInnerFloorY() : 0;
-    const offsetX = Math.max(20, usable.width / 2 - 12);
-    const offsetZ = Math.max(15, usable.depth / 2 - 12);
-    const corners = [
-      [-offsetX, -offsetZ, 'Standoff BL'],
-      [offsetX, -offsetZ, 'Standoff BR'],
-      [-offsetX, offsetZ, 'Standoff FL'],
-      [offsetX, offsetZ, 'Standoff FR'],
-    ];
-    corners.forEach(([x, z, label]) => {
-      const s = actions.spawnPart('standoff', null, false);
-      s.name = label;
-      s.group.position.set(x, floorY, z);
-    });
-    actions.renderPartsList();
-    actions.updateInspectorValues();
-    recordHistory();
-  });
-
-  document.getElementById('btnPlaceSpeakerKit').addEventListener('click', () => {
-    actions.closePortPopup();
-    actions.cancelCablePick();
-    actions.cancelPlugPick();
-    if (appState.holeMode) actions.setHoleMode(false);
-
-    const cCase = appState.cyberCase;
-    const hasCase = Boolean(cCase);
-    const outD = cCase ? cCase.getOuterDepth() : 104.1;
-    const lidY = cCase ? cCase.config.lidInnerHeight - 1 : 28;
-    const usable = cCase ? cCase.getUsableDimensions() : { width: 190, depth: 95 };
-    const sideX = Math.min(76, Math.max(55, usable.width / 2 - 25));
-    const targetMount = hasCase ? 'lid' : 'world';
-
-    const spkL = actions.createPartInstance('minispeaker');
-    spkL.name = 'Speaker L';
-    spkL.mountTarget = targetMount;
-    actions.getMountGroup(targetMount).add(spkL.group);
-    spkL.group.position.set(-sideX, hasCase ? lidY : 0, hasCase ? outD / 2 : 0);
-    spkL.group.rotation.set(hasCase ? Math.PI : 0, 0, 0);
-
-    const spkR = actions.createPartInstance('minispeaker');
-    spkR.name = 'Speaker R';
-    spkR.mountTarget = targetMount;
-    actions.getMountGroup(targetMount).add(spkR.group);
-    spkR.group.position.set(sideX, hasCase ? lidY : 0, hasCase ? outD / 2 : 0);
-    spkR.group.rotation.set(hasCase ? Math.PI : 0, Math.PI, 0);
-
-    const volPod = actions.createPartInstance('volpod');
-    volPod.name = 'Volume Adjuster';
-    volPod.mountTarget = targetMount;
-    actions.getMountGroup(targetMount).add(volPod.group);
-    volPod.group.position.set(0, hasCase ? lidY : 0, hasCase ? 16 : 0);
-    volPod.group.rotation.set(hasCase ? Math.PI : 0, 0, 0);
-
-    scene.updateMatrixWorld(true);
-
-    cableManager.addCable({
-      fromPartId: spkL.id,
-      fromPortId: 'wire_out',
-      toPartId: volPod.id,
-      toPortId: 'spk_in_l',
-      type: 'spk_wire',
-      waypoints: [{ t: 0.5, offset: [0, hasCase ? -10 : 10, 0] }],
-    });
-
-    cableManager.addCable({
-      fromPartId: spkR.id,
-      fromPortId: 'wire_out',
-      toPartId: volPod.id,
-      toPortId: 'spk_in_r',
-      type: 'spk_wire',
-      waypoints: [{ t: 0.5, offset: [0, hasCase ? -10 : 10, 0] }],
-    });
-
-    const lcd = placedParts.find((p) => p.type === 'lcd5');
-    if (lcd && lcd.getPortWorldTransform('audio_out')) {
-      cableManager.addCable({
-        fromPartId: volPod.id,
-        fromPortId: 'aux_out',
-        toPartId: lcd.id,
-        toPortId: 'audio_out',
-        type: 'audio35',
-        waypoints: [{ t: 0.5, offset: [14, -8, 10] }],
-      });
-    } else {
-      const tAux = volPod.getPortWorldTransform('aux_out');
-      const freePos = tAux
-        ? tAux.pos.clone().add(new THREE.Vector3(38, hasCase ? -10 : 10, 12))
-        : new THREE.Vector3(35, 10, 30);
-      cableManager.addCable({
-        fromPartId: volPod.id,
-        fromPortId: 'aux_out',
-        type: 'audio35free',
-        freeEndKind: 'trs35',
-        freeEnd: { position: freePos.toArray(), rotation: [0, 0, 0] },
-        waypoints: [{ t: 0.5, offset: [0, hasCase ? -10 : 10, 0] }],
-      });
-    }
-
-    const pi = placedParts.find((p) => p.type === 'pi4');
-    let openUsbSlot = null;
-    if (pi) {
-      const usbSlots = ['usb2_bot', 'usb2_top', 'usb3_bot', 'usb3_top'];
-      const usedByCable = new Set(
-        cableManager.cables
-          .flatMap((c) => [
-            c.fromPartId === pi.id ? c.fromPortId : null,
-            c.toPartId === pi.id ? c.toPortId : null,
-          ])
-          .filter(Boolean)
-      );
-      openUsbSlot = usbSlots.find((slotId) => {
-        if (usedByCable.has(slotId)) return false;
-        const t = pi.getPortWorldTransform(slotId);
-        if (!t) return false;
-        return !placedParts.some((other) => {
-          if (other.type !== 'dongle' && other.type !== 'alfa') return false;
-          const box = new THREE.Box3().setFromObject(other.visualGroup);
-          box.expandByScalar(3);
-          return box.containsPoint(t.pos);
-        });
-      });
-    }
-
-    if (pi && openUsbSlot) {
-      cableManager.addCable({
-        fromPartId: volPod.id,
-        fromPortId: 'usb_out',
-        toPartId: pi.id,
-        toPortId: openUsbSlot,
-        type: 'usbspeaker',
-        waypoints: [{ t: 0.5, offset: [18, 10, -8] }],
-      });
-    } else {
-      const tUsb = volPod.getPortWorldTransform('usb_out');
-      const freePos = tUsb
-        ? tUsb.pos.clone().add(new THREE.Vector3(38, hasCase ? -22 : 10, 0))
-        : new THREE.Vector3(35, 10, 0);
-      cableManager.addCable({
-        fromPartId: volPod.id,
-        fromPortId: 'usb_out',
-        type: 'usbspeakerfree',
-        freeEndKind: 'usba',
-        freeEnd: { position: freePos.toArray(), rotation: [0, 0, -Math.PI / 2] },
-        waypoints: [{ t: 0.5, offset: [8, 0, 8] }],
-      });
-    }
-
-    actions.refreshPortVisuals();
-    scene.updateMatrixWorld(true);
-    cableManager.updateAll(partsById);
-    actions.selectPart(volPod);
-    actions.renderPartsList();
-    actions.renderCablesList();
-    appState.cablesDirty = false;
-    recordHistory();
-  });
-
   document.getElementById('btnSnapHeatsinkPi').addEventListener('click', () => {
     const part = appState.selectedPart;
     if (!part || part.type !== 'heatsink') return;
     const pi = placedParts.find((p) => p.type === 'pi4');
     if (!pi) {
-      alert('Place a Raspberry Pi 4B first!');
+      notifyMissingTarget('Raspberry Pi 4B Needed', 'Place a Raspberry Pi 4B in the scene first.');
       return;
     }
     snapHeatsinkOntoPi(part, pi);
@@ -220,7 +68,7 @@ export function initPartHelpers() {
     if (!part || part.type !== 'heatsink') return;
     const pi = placedParts.find((p) => p.type === 'pi4');
     if (!pi) {
-      alert('Place a Raspberry Pi 4B first!');
+      notifyMissingTarget('Raspberry Pi 4B Needed', 'Place a Raspberry Pi 4B in the scene first.');
       return;
     }
 
@@ -265,7 +113,7 @@ export function initPartHelpers() {
     if (!part || part.type !== 'battery') return;
     part.dims.coverOpen = !part.dims.coverOpen;
     part.rebuildVisual();
-    part.setSelected(true);
+    part.setSelected(true, true);
     actions.refreshPortVisuals();
     actions.updateInspectorValues();
     recordHistory();
@@ -276,7 +124,7 @@ export function initPartHelpers() {
     if (!part || (part.type !== 'aa2_holder' && part.type !== 'aa4_holder')) return;
     part.dims.poweredOn = part.dims.poweredOn === false;
     part.rebuildVisual();
-    part.setSelected(true);
+    part.setSelected(true, true);
     actions.refreshPortVisuals();
     actions.updateInspectorValues();
     recordHistory();
@@ -287,7 +135,7 @@ export function initPartHelpers() {
     if (!part || part.type !== 'circle') return;
     part.dims.color = e.target.value;
     part.rebuildVisual();
-    part.setSelected(true);
+    part.setSelected(true, true);
   });
   partColorInput.addEventListener('change', () => recordHistory());
 
@@ -300,7 +148,7 @@ export function initPartHelpers() {
     dimPartW.value = diam;
     dimPartD.value = diam;
     part.rebuildVisual();
-    part.setSelected(true);
+    part.setSelected(true, true);
     recordHistory();
   });
 
@@ -310,7 +158,7 @@ export function initPartHelpers() {
       if (!part || part.type !== 'standoff') return;
       part.dims.h = Number(btn.dataset.h);
       part.rebuildVisual();
-      part.setSelected(true);
+      part.setSelected(true, true);
       actions.updateInspectorValues();
       recordHistory();
     });
@@ -323,7 +171,7 @@ export function initPartHelpers() {
     part.dims.r = r;
     acrylicRadiusVal.textContent = `${r.toFixed(1)} mm`;
     part.rebuildVisual();
-    part.setSelected(true);
+    part.setSelected(true, true);
   });
   acrylicRadiusInput.addEventListener('change', () => recordHistory());
 
@@ -332,7 +180,7 @@ export function initPartHelpers() {
     if (!part || part.type !== 'acrylic') return;
     const standoffs = placedParts.filter((p) => p.type === 'standoff' && p.mountTarget === part.mountTarget);
     if (standoffs.length === 0) {
-      alert('Place some Standoffs first (or click "+ 4 Corner Standoffs").');
+      notifyMissingTarget('Standoffs Needed', 'Place some Standoffs from Parts Storage first.');
       return;
     }
     const maxTopY = Math.max(...standoffs.map((s) => s.group.position.y + s.dims.h));
@@ -346,14 +194,14 @@ export function initPartHelpers() {
     const part = appState.selectedPart;
     if (!part || part.type !== 'acrylic') return;
     if (!appState.cyberCase) {
-      alert('Place an Enclosure / Case first to fit its interior dimensions.');
+      notifyMissingTarget('Enclosure Needed', 'Place an Enclosure / Case first to fit its interior dimensions.');
       return;
     }
     const usable = appState.cyberCase.getUsableDimensions();
     part.dims.w = Math.max(10, Number((usable.width - 4).toFixed(1)));
     part.dims.d = Math.max(10, Number((usable.depth - 4).toFixed(1)));
     part.rebuildVisual();
-    part.setSelected(true);
+    part.setSelected(true, true);
     part.group.position.x = 0;
     part.group.position.z = 0;
     actions.updateInspectorValues();
@@ -366,7 +214,7 @@ export function initPartHelpers() {
     if (part.dims.connector === mode) return;
     part.dims.connector = mode;
     part.rebuildVisual();
-    part.setSelected(true);
+    part.setSelected(true, true);
     actions.refreshPortVisuals();
     actions.updateInspectorValues();
     appState.cablesDirty = true;
@@ -381,7 +229,7 @@ export function initPartHelpers() {
     if (!part) return;
     const raw = targetUsbPortSelect.value;
     if (!raw) {
-      alert('Place a device with a USB-C or USB-A port first!');
+      notifyMissingTarget('USB Port Needed', 'Place a device with a USB-C or USB-A port first.');
       return;
     }
     const [partId, portId, portKind] = raw.split('::');
@@ -418,4 +266,3 @@ export function initPartHelpers() {
     recordHistory();
   });
 }
-

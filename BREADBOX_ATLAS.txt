@@ -1,0 +1,992 @@
+/* BREADBOX_ATLAS.txt */
+BREADBOX — CODEBASE ATLAS & AI HANDOFF GUIDE
+
+
+
+Notes from creator/ebowluh (leave this here)
+ - NEVER give a simplified or shortened/condensed version of this file back when updating it. This is THE MOST important file in the folder and it MUST be kept intact and functional for its use in the future and now.
+
+
+App: BreadBox — 3D Cyberdeck Hardware, Circuitry & Enclosure Planner
+Stack: Vanilla JS (ES Modules, no build step + synchronous view templates),
+Three.js (r170 via importmap), modular CSS (styles/*.css), local Python
+HTTP/disk-persistence server (server.py + LAUNCH.bat).
+
+1.  AI OPERATING PROTOCOL (READ FIRST)
+
+1.  DO NOT GUESS UNSEEN CODE. When the user gives you a task or bug report:
+      - Read this file (especially Sections 4, 8, and 9) to identify the exact
+        1–4 focused files involved.
+      - Ask the user to paste ONLY those specific files before writing code
+        (unless the task is purely planning/architecture).
+2.  RESPECT EXISTING ARCHITECTURE. Follow all rules in Sections 3–8.
+3.  ALWAYS DELIVER FULL UPDATED FILES. Whenever you update or create any file
+    (including BREADBOX_ATLAS.txt), ALWAYS output the complete, drop-in full
+    file contents—never partial diffs, line snippets, or // ... rest of file
+    placeholders.
+4.  SEND LARGE UPDATES IN EVEN BATCHES. When outputting multiple full files or a
+    large amount of code, split the files into balanced batches so nothing is
+    truncated:
+      - Small/Medium updates: 2–3 files per batch depending on file size.
+      - Larger updates: 3, 4, or more balanced batches as needed.
+      - Label each batch clearly (e.g., Batch 1 of 4), list which files are in
+        each batch, and pause after each batch for the user to say next.
+5.  KEEP THIS ATLAS CURRENT. Whenever you add, rename, delete, or significantly
+    rewire files, interfaces, UI systems, or protocols, ALWAYS include a full
+    updated BREADBOX_ATLAS.txt in the final batch so the handoff guide stays
+    accurate for future AIs.
+
+2.  PROJECT VISION & ROADMAP (FOR CONTEXT & FUTURE-PROOFING)
+
+Long-term goal: BreadBox is intended to become a free, open-source virtual
+hardware & cyberdeck workbench (e.g., on GitHub) so builders can plan, wire,
+test-fit, and verify real-world gadgets and circuitry in 3D BEFORE spending
+money on physical components.
+
+Design priority: High physical & electrical realism (accurate mm dimensions,
+real pinouts, realistic PBR/procedural textures, real clearances).
+Storage priority: Pure local-device persistence in ./breadbox_data/ and
+./saves/ on disk (zero browser localStorage/cache storage).
+
+Planned / Future Directions (do not break existing hooks for these):
+
+  - Electrical & Circuit Validation: Union-Find netlist tracing, short-circuit
+    warnings, 5V-into-3.3V checks, LED polarity/resistor checks, and missing
+    shared ground warnings live in src/controllers/electricalCheck.js; future
+    power-budget & current-draw simulation can build directly onto it.
+  - Physical Fit & Lid-Close Checks: Enclosure clearance + part-vs-part 3D
+    overlap checks live in src/controllers/fitBomPanel.js.
+  - Export & Manufacturing: BOM (Bill of Materials) export (CSV/TXT already in
+    fitBomPanel.js), 3D printable/laser-cut exports (STL / DXF / SVG for acrylic
+    panes and case cutouts).
+  - Additional Home Background Styles: Blueprint Dots, PCB Traces, Isometric
+    Grid, and Clean Solid are reserved as "(Coming Soon)" options in Settings
+    alongside the active Cross Field (+).
+  - Self-Contained Distribution: Eventually vendor Three.js locally instead of
+    relying on CDN, and unify filename casing (e.g., homeCrossBG.js vs
+    homeCrossBg.js) for Linux/macOS/GitHub Pages.
+
+3.  UI, DESIGN TOKENS & ANTI-SLOP STANDARDS (NO-SLOP-UI — STRICT)
+
+BreadBox uses a warm/neutral dark theme (NO blue tint) with muted pastel
+accents (customizable via Settings theme/accent presets), designed to feel clean
+and welcoming on the landing page and crisp/utilitarian in Parts Storage, the
+3D Workbench, and Settings.
+
+Modular Stylesheets & Cascade Order (loaded directly in index.html; style.css
+also serves as an @import barrel):
+
+  1. styles/base.css: @font-face for local Batangas bold + titleConveyorRight +
+     topbarAreaBlink keyframes, reset, :root tokens (incl. customizable --accent,
+     --accent-rgb, --accent-soft, --accent-border), keyframes, Windows 11-style
+     auto-hide #topbar (.is-topbar-open / .is-boot-intro), .topbar-hover-hint
+     44px Home indicator, animated .brand-title-clip (.brand-title BreadBox
+     Agbalumo + Batangas animated wordmark), borderless .topbar-welcome-pill &
+     shared topbar/subbar controls (.project-title-input, .topbar-case-btn,
+     .autosave-badge), full-height #viewStage & #view-shop / #view-workbench /
+     #view-settings, shared .panel/.btn*/.part-tag/.toggle-row primitives, and
+     both @media (prefers-reduced-motion: reduce) and body.is-reduced-motion
+     rules.
+  2. styles/home.css: #view-home landing hero (.landing-title BreadBox
+     Agbalumo + Batangas wordmark sharing titleConveyorRight gradient, spaced
+     darker #53514b .landing-tagline), startup boot curtain & hero morph
+     (.is-boot-intro / .is-boot-revealing / #homeBootStage), .home-bg-layer /
+     .home-bg-canvas sticky cross-field backdrop, centered side swipe cues,
+     fixed flippable #btnHomeScrollGuide chevron, #homeShowcaseFrame &
+     collapsible Outliner drawer, Guide, Shortcuts, FAQ.
+  3. styles/shop.css: #view-shop 44px Parts Storage subbar, Storage Bins
+     (incl. Favorites bin), grouped grid, corner badges + favorite star buttons,
+     Component Inspector, and Parts Tray.
+  4. styles/workbench.css: #view-workbench 44px subbar (with disabled Undo/Redo
+     dimming), left/right docks (with Tray / Favorites tabs in #left-dock),
+     .wb-center-col with 34px #wbPinnedOptionsBar customizable pinned toolbar
+     (empty by default with Excavate on right + dynamic divider when pinned
+     items exist, lock indicator on selection/case-gated pinned controls)
+     spanning between docks above #viewport-wrap, Outliner (with multi-select
+     primary/secondary highlights), vertical-tabbed Inspector (with curated
+     pin buttons, inline Rotation Reset 0°, Multi-Selection align panel, cable
+     endpoint cards & color swatches), viewport tool rail/axis triad, status
+     bar, breadboard socket lock badge, and Fit Check rows.
+  5. styles/overlays.css: Viewport drop hint, tooltips, banners, port cable
+     popup, top-right notification stack (.df-notify-stack / .df-notify-card,
+     gliding between top: 14px and body.is-topbar-open top: 52px over 0.42s),
+     context menu, Case modal, Saved Projects modal, and reusable in-app
+     confirmation/alert/prompt dialog (.dialog-modal-card).
+  6. styles/settings.css: #view-settings 44px #settingsSubbar (search filter,
+     device save status badge, Reset to Defaults), left category navigation
+     sidebar, scrollable main settings sections, surface theme swatch cards,
+     accent color chips + custom hex picker, keybind capture rows with conflict
+     badges, GitHub release update status box, and runtime app info cards.
+
+Existing CSS Tokens (styles/base.css :root):
+
+  - Surfaces & Text (Warm/Neutral Dark — NO blue; overridable in Settings):
+    --bg: #131312, --surface: #1a1a18, --panel: #22221f, --panel-alt: #171715,
+    --border: #2e2d29, --border-light: #3e3c37, --text: #edece8, --muted:
+    #9a968c, --radius: 6px
+  - Muted Pastels & Active Accent (NO blue): --pastel-sage: #9ec4a6,
+    --pastel-lavender: #c2b0e0, --pastel-peach: #dfa88e, --pastel-sand:
+    #d8c48a, --pastel-rose: #d49696, --pastel-mauve: #d4a6c2, --accent:
+    var(--pastel-sand), --accent-rgb, --accent-soft, --accent-border (Legacy
+    --pastel-sky is aliased to #dfa88e so existing .btn-sky / .tag-sky
+    bindings stay non-blue without breaking JS toggles.)
+
+Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopController.js + settingsController.js):
+
+  - logo.png Auto-Detection: The topbar brand attempts to load ./logo.png via
+    <img> with onload/onerror handlers that automatically show logo.png when
+    present in the project root folder and fall back to a clean inline SVG
+    cyberdeck placeholder when absent.
+  - Topbar Layout, Auto-Hide on Hover, Startup Hint, Nav Order & Brand Text:
+    #topbar uses a centered CSS grid (minmax(0, 1fr) auto minmax(0, 1fr)) so
+    .topbar-center sits dead-center in the viewport. #topbar displays the exact
+    same uniform layout across all pages (Home, Parts Storage, Workbench, and
+    Settings): left brand + [Parts Storage | Home | Workbench | Settings] nav
+    tabs with 13px monochrome SVG icons, center #homeWelcomePill ("Welcome,
+    <device_user> to BreadBox · by ebowluh", fetched from GET /api/system-user
+    with "Builder" fallback), and right #homeRightTools (Projects + Import
+    .json). The only per-view change in #topbar is .brand-title-clip (containing
+    .brand h1.brand-title "BreadBox" styled with Agbalumo + Batangas and the
+    titleConveyorRight animated gradient), which collapses via #topbar.is-home
+    on Home and smoothly reveals next to the icon on Parts Storage, Workbench,
+    and Settings. #topbar auto-hides like the Windows 11 taskbar (tucked to a
+    2px top-edge sliver by default, completely hidden during .is-boot-intro)
+    and smoothly slides down over the viewport (0.42s transform / 0.34s opacity
+    via #topbar.is-topbar-open + body.is-topbar-open) when triggered: on Home,
+    moving near the top edge (<= 26px while no mouse button is held); on Parts
+    Storage, Workbench, and Settings, ONLY when hovering over an empty area of
+    the 44px fixed subbar (#storageSubbar / #workbenchSubbar / #settingsSubbar,
+    <= 34px) away from any buttons, inputs, selects, labels, or subbar groups
+    (28px horizontal / 18px vertical proximity exclusion so skimming around
+    fixed subbar controls never drops #topbar). Also opens on keyboard Tab/
+    input focus inside #topbar, stays open within a 62px hysteresis zone or
+    while editing inputs/keyboard-focusing (clicked buttons do not pin it
+    open), and glides away 120ms after leaving; views expand to full viewport
+    height with no 44px top gap. Shortly after entering Home from startup boot
+    (if #topbar has not yet been opened), #topbarHoverHint dimly pulses twice
+    across the 44px topbar footprint, stopping immediately and permanently if
+    #topbar is opened before or during the blink.
+  - Top-Right Notification System & In-App Dialogs (src/controllers/notifications.js +
+    uiPanels.js + topbarAndModals.js + styles/overlays.css): Reusable #dfNotifyStack
+    mounted inside #app popping down into the top-right corner (top: 14px when
+    #topbar is hidden, smoothly shifting over 0.42s to top: 52px via
+    body.is-topbar-open when #topbar opens) via appState.actions.showNotification({
+    id?, tone?, title?, message, duration?, dismissible?, action? }), supporting
+    deduplication by id, steady 7s countdown progress bars, and warm theme tones
+    (peach/sage/sand/rose/lavender/neutral). Reusable #appDialogOverlay modal
+    provides appState.actions.showConfirmDialog(), showPromptDialog(), and
+    showAlertDialog() so Excavate, pre-save naming, project renaming, deletes,
+    settings resets, and file/helper errors stay cleanly in-app without native
+    browser alert()/confirm() dialogs.
+  - Directional View Swipe Stage (#viewStage): Wraps #view-home, #view-shop,
+    #view-workbench, and #view-settings in spatial order (Parts Storage [left]
+    <-> Home [center] <-> Workbench <-> Settings [right]). View transitions in
+    uiPanels.js setAppView() enforce explicit stacking (.is-swiping-out z-index:
+    1, .is-swiping-in z-index: 2, .is-swiping position: absolute, .has-visited
+    suppressing replay of fadeSlideUp) and skip swipes when Reduced Motion is
+    active or instant: true is passed (e.g. startup session restoration).
+  - Startup Intro & Hero Morph (homeView.js + homeController.js + home.css):
+    On initial boot (unless skipIntro is enabled or session restoration jumps
+    directly to a non-Home view), #topbar and #view-home start in .is-boot-intro
+    over the live #homeCrossCanvas field: .landing-title-wrap starts centered
+    above #homeBootStage, a thin accent loading bar tracks real startup
+    milestones (df:boot-step events from /api/system-user and home.json 3D
+    preview), then fades out into a flashing "PRESS ANY KEY TO CONTINUE" gate
+    (#homeBootContinueBtn; also accepts click/tap). Once triggered,
+    .landing-title-wrap glides up to its resting hero spot while all Home
+    sections/cues/3D showcase stagger cleanly into view (.is-boot-revealing ->
+    .has-visited) and #topbar unlocks into its hover auto-hide state (with the
+    2x dim #topbarHoverHint pulse if not already opened). When skipIntro is true,
+    Home renders immediately and homeShowcase3D yields 140ms before loading
+    home.json so startup stays responsive.
+  - Home (#view-home): Clean landing page with an interactive sticky canvas
+    background (#homeCrossCanvas inside .home-bg-layer, driven by
+    src/controllers/homeCrossBg.js) rendering a subtle, low-contrast textured
+    field of `+` crosses with rolling wave motion and crest-vs-trough lighting
+    differences, tight-radius (95px) magnetic cursor repulsion that tints
+    close repelled crosses using the active accent color (no glow), Animated vs
+    Static motion toggle and contrast slider (from Settings), and short-radius
+    distance attenuation around all visible text, buttons, cards, side cues,
+    FAQ items, boot stage, and the showcase frame down to a 30% minimum
+    visibility floor (auto-pauses when #view-home is inactive and honors
+    isReducedMotionActive()). Foreground features a dual-font HTML/CSS hero
+    wordmark (<h1 class="landing-title">BreadBox</h1>: "Bread" in Google Font
+    Agbalumo weight 400 + "Box" in local @font-face Batangas weight 700 from
+    fonts/batangas-bold.otf, styled with a seamless slow right-moving conveyor-
+    belt gradient animation paused under reduced motion), spaced darker grey
+    tagline ("[   Open Source  ⋅  Free  ⋅  Refined   ]", #53514b, tucked close
+    under the title), concise overview, two primary buttons to Open Workbench
+    and Browse Parts Storage, vertically centered left/right side swipe arrow
+    cues (#btnHomeSwipeShop -> Parts Storage, #btnHomeSwipeWorkbench ->
+    Workbench) with labels positioned on the inside of each chevron and
+    proximity-based fade-in (~115px cursor radius, shared with the fixed
+    bottom-center #btnHomeScrollGuide chevron, which smoothly flips 180deg
+    upward and switches its label from "Guide & FAQ" to "Back" when scrolled
+    past 180px or clicked to jump to the Guide), an interactive centered Live
+    3D Workbench Preview Frame #homeShowcaseFrame (.showcase-frame, 930×450px
+    default viewport size centered vertically between the hero header and the
+    bottom of the hero, with tethered magnetic drag-pull on .showcase-chrome
+    that springs back on release, no right-side Properties panel, interactive
+    red close button #btnHomeShowcaseClose triggering a cycling easter-egg
+    notification, and #homePreviewLoader spinner overlay while ./home.json
+    loads) that builds the full 3D case/parts/cables/environment/lighting scene
+    inside #homePreviewCanvasHost at user-configured renderScale/shadow
+    quality with demand-driven idle rendering, synchronous resize repainting
+    (zero black blink on outliner retract), and a higher/closer orbit-only
+    camera (enablePan = false), supports 3D click-to-select and Outliner
+    selection with a translucent yellow glow + anti-aliased multi-ring yellow
+    silhouette outline shader, hides the left Outliner panel
+    (#homeShowcaseSidebar) by default with a clickable pull-out tab
+    (#btnToggleHomeOutliner) on the left edge of the viewport that animatedly
+    pops the Outliner open/closed while expanding #homeShowcaseFrame (930px <->
+    1150px centered inside 1220px .landing-shell) without shrinking the 3D
+    viewport, and below-the-fold Guide, Shortcuts & FAQ (992px centered) with
+    evenly aligned columns and smooth <details> accordions.
+  - Parts Storage (#view-shop): CAD-aligned browser featuring a 44px
+    .storage-subbar (search, quick filters All/In Tray/Breadboard/Mountable/
+    USB / Power, and sort selector), left Storage Bins sidebar (including a
+    dedicated Favorites bin right below All), center grouped category sections
+    (.shop-group-section + 5-col .shop-grid with staggered card filter/category
+    animations, thumbnail corner badges for mountable/plug-in type & IN TRAY/
+    NOT IN TRAY status, star Favorite button, 2-line description, 2 spec chips,
+    Add to Tray/In Tray ✓, and Place Now), and a split right dock with
+    Component Inspector (including Favorite star toggle) above a quantity-free
+    reusable Parts Tray (no starter kits in Storage or Workbench). Favorites
+    persist on disk in ./breadbox_data/preferences.json.
+  - Workbench (#view-workbench): Features a 44px fixed #workbenchSubbar at top
+    (Undo/Redo auto-disabled & dimmed when stacks are empty, #projectTitleInput
+    with pre-save naming prompt + 8digits-YYYY-MM-DD-HH-MM-SS auto-ID fallback,
+    #btnOpenCaseModal / #activeCaseNameBadge on the left; .autosave-badge +
+    Projects/Save/Export/Import on the right), left/right collapsible docks
+    (#left-dock featuring Tray and Favorites tabs so starred parts can be
+    clicked or dragged directly into 3D without tray staging), and a
+    .wb-center-col between them housing the 34px #wbPinnedOptionsBar
+    customizable quick toolbar directly above #viewport-wrap. #wbPinnedOptionsBar
+    is empty by default (persisted in ./breadbox_data/preferences.json, max 8
+    pinned items, with Excavate on the right separated by a dynamic divider
+    when 1+ items are pinned); users can pin/unpin curated general controls
+    from the Inspector (Transform: Rename, Rot 0°, Drop Floor, Center X/Z,
+    Duplicate, Delete; Enclosure: Open/Close Lid, Shell Shading, Liner,
+    Interior Bounds; Scene: Backdrop, Grid, Space, Snap, Lighting Mode, Camera
+    Mode; Fit & BOM: Fit & Circuit Check [opens Tools tab and runs check],
+    BOM .csv, BOM .txt), and selection/case-gated pinned controls display locked/
+    disabled until a compatible target is active. Case enclosures remain locked
+    to real-world preset dimensions in Workbench (no parametric case resizing).
+    Supports Shift+Click multi-select in 3D or Outliner with multi-part gizmo
+    move dragging, Align X / Align Z / Align Y / Reset Rot 0° / Drop Floor /
+    Delete All (#multiSelectPanel), multi-unit 3D Measure tool (mm / cm / in),
+    and Fit & Circuit Check (enclosure bounds, part-vs-part 3D overlap,
+    breadboard/wire shorts, 5V->3.3V hazards, LED polarity/resistor, missing
+    shared ground, and floating cable ends). Cables feature sleek CAD diamond
+    bend nodes with active selection collars, non-shifting Insert Before /
+    Insert After / Remove Selected bend point controls, End A or End B unplugging
+    into floating plugs, and post-route custom color & label editing.
+    Supports Orbit vs WASD Fly Mode (F key or rail toggle, plus RMB + WASD in
+    Orbit mode), Void vs Realistic Desk + Dark ESD Work Mat environment
+    (setEnvironmentMode with smooth fade-out -> fade-in transition), and Full vs
+    Source overhead lamp lighting with adjustable tilt/orbit angle and global
+    intensity (setLightingMode, setLightIntensity, setLightSourceAngles).
+    Collapsible docks, modals, banners, popups, switches, and context menus
+    animate smoothly while 3D gizmo dragging and mouse-tracking tooltips stay
+    instant.
+  - Settings (#view-settings): Dedicated application-level preferences page
+    persisted on disk in ./breadbox_data/settings.json, featuring a 44px
+    #settingsSubbar (live search filter, device save status badge, Reset to
+    Defaults), left category sidebar, and scrollable sections:
+      - Startup & Motion: Skip Startup Intro, Reduced Motion.
+      - Theme & Backgrounds: 5 dark surface themes (Warm Charcoal, Obsidian
+        Mono, Workshop Olive, Espresso Ink, High Contrast), 6 accent presets +
+        custom hex color picker, Home Background Style (Cross Field + active;
+        Blueprint Dots / PCB Traces / Isometric Grid / Clean Solid marked Coming
+        Soon), Background Motion (Animated / Static), and Background Contrast.
+      - Graphics Quality: Low / Balanced / High / Ultra / Custom presets,
+        Viewport Render Scale (0.75×–2.5× applied directly to WebGL pixel
+        ratio), Real-Time Shadows toggle, Shadow Filtering (Soft PCF / Standard),
+        and Live Home 3D Preview toggle.
+      - Session Restore, Saves & Local Server: Restore Full Session on Startup
+        (On by default), Startup Page (Resume Last Page vs Always Open Home
+        First), Save & Restore Camera Angle, Save & Restore Parts Tray, Save &
+        Restore Open Panels & Filters, Save Session Now / Clear Session buttons,
+        Project Auto-Save Interval (1.8s–60s or Off), and Localhost Server Port
+        (persisted to ./breadbox_data/server_config.json for server.py &
+        LAUNCH.bat).
+      - Shortcuts & Custom Keybindings: Interactive key recorder across General,
+        Workbench Tools, and Camera & Fly Mode with conflict badges and per-key/
+        full reset.
+      - Updates & App Info: Configurable GitHub repo slug + Check Latest
+        Version button (GitHub Releases / Tags semver check) and live runtime
+        info cards (App Version, Schema, Local Server/Port, Device Data Folder,
+        Projects Folder, WebGL GPU Renderer, Platform).
+  - Saved Projects Modal (#projectsModalOverlay): Accessible from Projects in
+    #topbar across all views (#btnHomeTopProjects) and from #workbenchSubbar
+    (#btnOpenProjectsModal), handling ./saves/ browsing, Rename (updating both
+    projectName and filename), Resume Auto-Save, New Blank Build, Import,
+    Export, and Delete.
+
+Hard Visual & Layout Bans:
+
+  - NO blue backgrounds, blue borders, or blue UI accents.
+  - NO glassmorphism / backdrop-filter: blur(...) panels. Use solid surfaces and
+    crisp 1px borders.
+  - NO decorative gradients, gradient borders, gradient text, or coloured glows
+    on UI panels/buttons (only exception: the BreadBox hero & topbar wordmarks
+    use an explicit user-requested animated accent-to-taupe gradient clip).
+  - NO oversized rounded corners (20px+) or pill buttons everywhere (999px).
+    Keep control radius 4–8px (10px max on landing logo frame).
+  - NO dramatic shadows (box-shadow: 0 2px 8px rgba(0,0,0,0.08) max).
+  - NO Segoe UI, Trebuchet MS, or Arial font stacks. Use clean system UI / Inter
+    for UI text and monospace for mm dimensions, pinouts, and readouts.
+  - NO ::before status dots or decorative nav badges (only real numeric counts).
+  - NO hover scale/bounce transforms on cards or buttons (subtle
+    border/background transitions and tasteful UI entrance/accordion/panel
+    transitions only).
+  - NO emoji clutter in UI controls.
+
+4.  CORE ARCHITECTURE, CONSTRAINTS & "DO NOT BREAK" RULES
+
+  - Units & Coordinates: 1 Three.js unit = 1 mm. +Y is Up. +X Right, +Z Front.
+    Most parts sit with their base/bottom at local Y = 0 (breadboard-pluggable
+    parts have pins extending downward below PCB or below Y = 0 when lifted).
+  - Circular-Import Avoidance (appState.actions): Top-level controllers do NOT
+    import each other directly. During boot (src/main.js), each controller
+    registers its public functions onto appState.actions (in src/core/state.js).
+    Leaf core modules (appData.js, settings.js) never import controllers.
+  - Pure Local Device Persistence (./breadbox_data/ — ZERO localStorage):
+      - All application data persists on disk inside ./breadbox_data/ via
+        server.py (/api/appdata/<key>) and src/core/appData.js:
+          - settings.json: all user settings & custom keybinds
+          - preferences.json: favoriteParts & pinnedOptions
+          - session.json: live workspace snapshot (lastView, projectName,
+            projectFilename, full workbench build, camera position/target/mode/
+            flySpeed, selection, dock/tab/splitter/wire/gizmo/measure/shop/home
+            UI state)
+          - server_config.json: configured TCP port for server.py & LAUNCH.bat
+      - src/main.js wraps startup in async boot(), awaits loadAllAppData(),
+        hydrates settings, initializes scene and all controllers, then calls
+        restoreSessionOnStartup() so refreshing or reopening brings the user
+        straight back to where they left off. Pending writes flush via
+        navigator.sendBeacon / fetch keepalive on pagehide, beforeunload, and
+        visibilitychange.
+      - Never reintroduce localStorage / browser cache persistence.
+  - Synchronous HTML View Injection (src/views/*.js):
+      - index.html contains only #app > #topbar + #viewStage skeletons, then
+        loads 7 classic synchronous IIFE scripts BEFORE <script type="module"
+        src="./src/main.js"> in this exact dependency order:
+        1. topbarAndModals.js (populates uniform #topbar, appends #fileInput,
+           #topbarHoverHint, #contextMenu, and modals incl. #appDialogOverlay
+           to #app)
+        2. homeView.js (appends #view-home to #viewStage)
+        3. shopView.js (appends #view-shop to #viewStage)
+        4. workbenchSubbar.js (appends #view-workbench, #workbenchSubbar, empty
+           #workspace, #workbenchStatusBar to #viewStage)
+        5. workbenchViewport.js (populates #workspace with #left-dock [Tray &
+           Favorites tabs], .wb-center-col {#wbPinnedOptionsBar, #viewport-wrap},
+           empty #right-dock)
+        6. workbenchInspector.js (populates #right-dock Outliner & Inspector)
+        7. settingsView.js (appends #view-settings to #viewStage)
+      - NEVER mark these scripts async or defer; DOM IDs must exist synchronously
+        before ES module main.js executes.
+  - Facade Entrypoints & Sub-Module Boundaries (Do Not Break Public Exports):
+      - src/main.js imports ONLY the top-level controller/class entrypoints. Keep
+        original filenames and public exports intact:
+          - uiPanels.js -> initUiPanels() (initializes notifications.js,
+            cableInspectorPanel.js, caseSettingsPanel.js, fitBomPanel.js,
+            pinnedBar.js; all register onto appState.actions).
+          - settingsController.js -> initSettingsController()
+          - homeController.js -> initHomeController() (calls
+            initHomeCrossBg(), initHome3DShowcase() & initProjectsModal()).
+          - shopController.js -> initShopController() (creates shared local ctx
+            and wires createShopInspector(ctx) & createShopTray(ctx)).
+          - partsController.js -> initPartsController() (initializes
+            partsOutliner.js, partsInspector.js, partHelpers.js).
+          - breadboardController.js -> initBreadboardController() + re-exports
+            { BREADBOARD_TYPES, MAX_BB_LIFT, PLUG_RULES, isBreadboardPart,
+            isBreadboardPluggable } from breadboardPlugRules.js; uses
+            breadboardPlacement.js for math/occupancy/seating.
+          - cablePickController.js -> initCablePickController() (wires
+            createDirectPlugSnap & createPortPopupMenu).
+          - viewportInteraction.js -> initViewportInteraction() (delegates
+            WASD/freelook/presets to createFlyNavigation()).
+          - Evergreen58Case.js -> Evergreen58Case class (delegates shell/lid/
+            clearance/liner builds to caseBaseBuilder.js, caseLidBuilder.js,
+            caseLiner.js).
+          - cableManager.js -> CableManager class (delegates endpoint math,
+            spline/tube mesh building & waypoint rebuilds to cableRouting.js).
+  - Cases Are Parts: An enclosure is a PartInstance with isCasePart = true,
+    wrapping an Evergreen58Case instance (part.caseInstance). Child parts attach
+    to caseInstance.baseMountGroup, caseInstance.lidMountGroup, or
+    appState.freeMountGroup (mountTarget: 'base' | 'lid' | 'world').
+  - Breadboard Socket Locking (bbMount): When plugged into a breadboard,
+    part.dims.bbMount locks X/Z/rotation; only Y-axis pinLift (0–22.0 mm,
+    MAX_BB_LIFT) is allowed until unplugged. syncPluggedPartsForBreadboard()
+    keeps plugged parts attached when the breadboard moves.
+  - Undo/Redo & Dirty Cables:
+      - Any user-visible scene mutation MUST call recordHistory() (max 100
+        entries).
+      - Moving parts/lids/waypoints MUST set appState.cablesDirty = true.
+  - Runtime & Browser Constraints:
+      - No bundler; ES modules require HTTP(S) (file:// fails browser CORS).
+      - Three.js 0.170.0 loads from cdn.jsdelivr.net via importmap (needs
+        internet unless cached/vendored).
+      - server.py uses Python 3 stdlib only (default port 8123 or configured
+        port in ./breadbox_data/server_config.json, zero pip deps).
+      - showDirectoryPicker folder mode in saveManager.js is Chromium-only
+        fallback when running without server.py.
+  - Dev Debug Console (debugConsole.js): PERMANENT dev tool. Do not remove.
+    Press F9 or ` to toggle; auto-scans imports after 1400ms if no canvas.
+
+5.  PART BUILDER CONTRACT, PORT KINDS & BREADBOARD RULES
+
+Adding a Part (src/parts/<part>.js + register in src/parts/index.js):
+
+  - export const meta = { type, label, defaultName, defaultMount, dims: { w, d,
+    h, ... } } (defaultMount: 'base' | 'lid' | 'world'; optional category, desc,
+    specs, mountKind, mountBadge, mountable, breadboardReady, usbPower can be on
+    meta or in CATALOG_EXTRAS inside src/parts/index.js).
+  - export function build({ id, name, dims, group, addPort, setCuttableMesh }):
+      - Add Three.js meshes to group (visualGroup).
+      - addPort(portId, label, colorHex, [x, y, z], [dx, dy, dz], optsOrKind)
+        where optsOrKind is a string kind OR { kind, sphereRadius, noIdleSphere,
+        neverShowSphere, hitRadius, hitLength, hitOffsetY, pinMeta }.
+      - setCuttableMesh(mesh) registers an acrylic pane with
+        mesh.userData.cutSurface.
+
+Valid Port kind Values (src/cables/cableCatalog.js): usbc, usba, microusb, hdmi,
+microhdmi, trs35, dupont, pwm, spk_wire, jst4, sma, barrel_dc, header_2x4,
+generic.
+
+Breadboards & PLUG_RULES (src/controllers/breadboardPlugRules.js, re-exported
+from src/controllers/breadboardController.js):
+
+  - Breadboard types (PITCH = 2.54 mm): breadboard400, breadboard830,
+    breadboard170.
+  - Two-hole adjustable span parts: led, resistor, capacitor, ceramic_cap.
+  - Fixed-footprint parts: buzzer, esp32 (trench straddle), picow (trench
+    straddle), nrf24, tactswitch, oled, transistor, potentiometer.
+
+6.  SAVE JSON SCHEMA (VERSION 9 — src/core/persistence.js)
+
+Root Payload (./saves/*.json): { version: 9, projectName, updatedAt, hasCase,
+caseConfig, sceneSettings, trayItems: [{ type }], parts: [...], cables: [...] }
+(sceneSettings is optional for backward compatibility: { envMode, lightMode,
+lightIntensity, lightSourceTilt, lightSourceAzimuth, gridVisible }. Loader
+normalizes both { type } and legacy { type, qty } tray entries into deduplicated
+reusable { type } entries—Parts Tray has no quantity limits.)
+
+  - Part entry: { id, type, name, mountTarget, dims: { w, d, h, ...holes?,
+    ...customPorts?, ...bbMount?, ...caseConfig? }, position: [x,y,z], rotation:
+    [rx,ry,rz] }
+  - bbMount entry: { breadboardId, mode: 'two_hole'|'footprint', flipped,
+    rotSteps, centerX, centerZ, yaw, pinYOffset, liftY, pins: [{ portId, holeId,
+    netId }] }
+  - Cable entry: { id, fromPartId, fromPortId, toPartId, toPortId, fromKind?,
+    toKind?, label?, color?, harnessId, branchIndex, branchCount, branchColor,
+    branchLabel, freeEndKind, freeEnd: { position, rotation } | null, type,
+    plugLength, exitLead, waypoints: [{ t, offset: [x,y,z] }] }
+
+Device Data Files (./breadbox_data/*.json — managed by appData.js + server.py):
+  - settings.json: { skipIntro, reducedMotion, themePreset, accentPreset,
+    customAccentHex, backgroundType, backgroundMotion, backgroundIntensity,
+    graphicsQuality, renderScale, shadowsEnabled, shadowQuality,
+    homePreviewEnabled, autosaveIntervalMs, preferredPort, restoreSession,
+    startupPageMode, restoreCamera, restoreTray, restoreUiState, updateRepo,
+    keybinds }
+  - preferences.json: { favoriteParts: [...], pinnedOptions: [...] }
+  - session.json: { version: 1, updatedAt, lastView, projectFilename,
+    workbench: <v9 payload>, camera: { position, target, cameraMode, flySpeed },
+    selection: { selectedPartIds, primaryPartId, selectedCableId }, ui: {
+    leftCollapsed, rightCollapsed, activeLeftTab, activeRightTab,
+    outlinerHeight, activeWireColor, gizmoMode, gizmoSpace, gizmoSnap,
+    measureUnit, homeScrollTop, homeOutlinerOpen, shopCategory, shopSearch,
+    shopQuickFilter, shopSort, shopInspectedType } }
+  - server_config.json: { port: 8123 }
+
+7.  KEYBOARD SHORTCUTS & VIEWPORT INTERACTION MAP (CUSTOMIZABLE IN SETTINGS)
+
+Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
+  - Global: Ctrl+, Open Settings; Esc Cancel active mode/modal/selection.
+  - Camera & Fly: F Toggle Orbit / WASD Fly Mode; RMB + WASD Temporary fly +
+    freelook (Space/E up, C/Q down, Shift boost, Scroll adjusts fly speed in
+    Fly mode); . Focus camera on selection.
+  - Gizmo & Modes: W Move, E Rotate, X Toggle Local/World space, H Toggle Cut
+    Hole mode (Shift = square while dragging), M Toggle 3D Measure mode, R
+    Rotate/flip during breadboard plug mode, 1–6 Set DuPont wire color
+    (Red/Blk/Yel/Grn/Blu/Org).
+  - Selection & Editing: Click / Shift+Click multi-select in 3D or Outliner,
+    Ctrl/Cmd+S Save to ./saves/, Ctrl/Cmd+C Copy, Ctrl/Cmd+V Paste, Ctrl/Cmd+Z
+    Undo, Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z Redo, Del/Backspace Delete selected
+    part(s)/cable.
+  - Mouse: Left-click / Shift+Left-click select / click ports & breadboard
+    holes to wire; Right-click context menus (part, port, cable, viewport);
+    Drag from Parts Tray or Favorites tab into 3D.
+  - Debug Console: F9 or ` (outside text inputs).
+
+8.  QUICK ROUTING TABLE (TASK -> EXACT 1–4 FILES TO REQUEST)
+
+  - Disk persistence / ./breadbox_data/ / live session restore: ->
+    src/core/appData.js, src/core/persistence.js, src/main.js, server.py
+  - Settings page, theme presets, graphics quality, localhost port, updates,
+    custom keybindings, or reset defaults: -> src/core/settings.js,
+    src/views/settingsView.js, src/controllers/settingsController.js,
+    styles/settings.css
+  - Add a new 3D hardware part: -> src/parts/index.js,
+    src/parts/PartInstance.js, src/parts/helpers.js, src/parts/pinColors.js (+ 1
+    similar part file as reference)
+  - Modify an existing part's mesh, pins, or textures: -> src/parts/<part>.js (+
+    src/parts/textures/<tex>.js if textured)
+  - Add/edit part helper buttons in Properties inspector: ->
+    src/views/workbenchInspector.js, src/controllers/partsInspector.js,
+    src/controllers/partHelpers.js
+  - Add/edit part spawning, multi-select, align centers, copy/paste, deletion:
+    -> src/controllers/partsController.js, src/controllers/partsOutliner.js
+  - Customizable Workbench Pinned Options Bar (max pins, locked states, pin
+    definitions): -> src/controllers/pinnedBar.js,
+    src/views/workbenchViewport.js, src/views/workbenchInspector.js,
+    styles/workbench.css
+  - Breadboard plug rules / add a new pluggable IC or component footprint: ->
+    src/controllers/breadboardPlugRules.js, src/parts/breadboard.js
+  - Breadboard hole occupancy, seating math, or Y-lift behavior: ->
+    src/controllers/breadboardPlacement.js, src/controllers/breadboardController.js
+  - Breadboard interactive plug/wire hover rings & DuPont color bar: ->
+    src/controllers/breadboardController.js, src/parts/bbLeadHelper.js
+  - Cable types, connector compatibility, or plug meshes: ->
+    src/cables/cableCatalog.js, src/cables/stubMeshes.js,
+    src/cables/freeEndMeshes.js
+  - Cable tube routing, splines, waypoints, or 4-pin JST harnesses: ->
+    src/cables/cableRouting.js, src/cables/cableManager.js
+  - Port click popup, direct no-wire snapping, or 2-step cable picking: ->
+    src/controllers/portPopupMenu.js, src/controllers/directPlugSnap.js,
+    src/controllers/cablePickController.js
+  - Cable Properties inspector & Cables Outliner list: ->
+    src/controllers/cableInspectorPanel.js, src/views/workbenchInspector.js
+  - Enclosure presets, case view modes, or cutout registration: ->
+    src/case/caseConfig.js, src/case/Evergreen58Case.js, src/parts/casePart.js
+  - Enclosure base, lid, latches, clearance wireframe, or rubber liner: ->
+    src/case/caseBaseBuilder.js, src/case/caseLidBuilder.js,
+    src/case/caseGeometry.js, src/case/caseLiner.js
+  - Case/Scene Settings UI (lid slider, Void/Desk, Full/Source lighting): ->
+    src/controllers/caseSettingsPanel.js, src/views/workbenchInspector.js,
+    src/core/sceneSetup.js
+  - Fit & Clearance Check (case bounds + part-vs-part overlap), Electrical Check
+    (shorts, 5V->3.3V, shared ground), or BOM Export: ->
+    src/controllers/fitBomPanel.js, src/controllers/electricalCheck.js,
+    src/views/workbenchInspector.js
+  - Hole cutting in acrylic / case walls / rubber liner: ->
+    src/controllers/holeCutController.js, src/geometry/rectSlab.js,
+    src/geometry/roundedPlate.js
+  - 3D Point-to-Point Measure tool (mm / cm / in): ->
+    src/controllers/measureController.js, src/views/workbenchViewport.js
+  - Viewport picking, gizmos, drag-and-drop, custom keybinds, or shortcuts: ->
+    src/controllers/viewportInteraction.js, src/controllers/flyNavigation.js,
+    src/controllers/contextMenuController.js
+  - View switching, auto-hide topbar hover/subbar empty-space behavior, Home
+    startup topbar blink hint, swipe transitions, docks, Case modal, Status Bar,
+    in-app Confirm/Prompt/Alert modal: -> src/controllers/uiPanels.js,
+    src/views/topbarAndModals.js, src/views/workbenchSubbar.js
+  - Top-right notification system / toast banners: ->
+    src/controllers/notifications.js, styles/overlays.css,
+    src/controllers/uiPanels.js
+  - Home landing page, hero typography/fonts, startup boot intro, animated cross
+    background, side/scroll cues, or Live 3D home.json preview: ->
+    index.html, src/views/homeView.js, styles/home.css,
+    src/controllers/homeController.js (+ homeCrossBG.js / homeShowcase3D.js)
+  - Saved Projects modal (./saves/ browser, Rename, Resume Auto-Save, Import/Export):
+    -> src/controllers/projectsModal.js, src/core/saveManager.js
+  - Parts Storage catalog, Favorites bin, search/filters, Component Inspector,
+    Parts Tray, or Workbench Favorites tab: -> src/controllers/shopController.js,
+    src/controllers/shopInspector.js, src/controllers/shopTray.js,
+    styles/shop.css
+  - Global CSS tokens, topbar auto-hide/hint/brand/animation, workbench pinned
+    bar, settings page, or overlays/modals styling: -> styles/base.css,
+    styles/workbench.css, styles/overlays.css, styles/settings.css
+  - Save/load JSON schema, auto-ID filenames, Excavate, Undo/Redo, or Python
+    local server: -> src/core/persistence.js, src/core/saveManager.js,
+    src/core/history.js, server.py, LAUNCH.bat
+
+9.  COMPLETE FILE & FOLDER INVENTORY
+
+[ROOT /]
+
+  - index.html: Lightweight HTML shell loading styles/*.css, Google Fonts
+    (Agbalumo + Chakra Petch + Fira Code), Three.js r170 importmap, #topbar
+    (starting with .is-home.is-boot-intro), 7 synchronous view scripts in
+    src/views/*.js, and ES module entrypoint src/main.js.
+  - style.css: Lightweight @import barrel referencing styles/*.css.
+  - BREADBOX_ATLAS.txt: This codebase atlas & AI handoff guide.
+  - home.json (optional user-supplied in root): Cyberdeck save file rendered
+    live in 3D inside the Home showcase preview.
+  - logo.png (optional user-supplied): Automatically loaded in the topbar brand
+    when placed in the root folder.
+  - debugConsole.js: Permanent F9/backtick debug console. Captures
+    runtime/promise errors, console.error/warn, failed fetch requests, and scans
+    ES module imports for missing files or SyntaxErrors. Sets
+    window.__cyberDebug.
+  - server.py: Local ThreadingHTTPServer (default port 8123 or configured port
+    in ./breadbox_data/server_config.json) with --open and --port CLI flags,
+    serving static files with Cache-Control: no-store and REST endpoints:
+    GET /api/system-user, GET/PUT /api/server-config, GET/PUT/POST/DELETE
+    /api/appdata/<key> (for ./breadbox_data/*.json with atomic writes), and
+    GET/PUT/DELETE /api/saves (for ./saves/*.json).
+  - LAUNCH.bat: Windows launcher running `server.py --open` so whichever port
+    is configured in ./breadbox_data/server_config.json opens automatically.
+
+[fonts/]
+
+  - batangas-bold.otf: Local OpenType font registered as @font-face 'Batangas'
+    (weight 700) in styles/base.css for the "Box" half of the BreadBox topbar
+    and Home wordmarks.
+
+[breadbox_data/] (auto-created by server.py in root alongside index.html)
+
+  - settings.json: All application settings, theme/accent presets, graphics
+    quality, session restore preferences, update repo, and custom keybindings.
+  - preferences.json: User favoriteParts and pinnedOptions lists.
+  - session.json: Continuously updated full workspace & UI snapshot (lastView,
+    workbench build, camera angle/mode, selection, docks/tabs/filters).
+  - server_config.json: Configured localhost TCP port ({"port": 8123}).
+
+[styles/]
+
+  - base.css: @font-face for Batangas, titleConveyorRight & topbarAreaBlink
+    keyframes, CSS reset, :root warm dark tokens & non-blue pastels + --accent
+    tokens, keyframes, Windows 11-style auto-hide #topbar (1fr auto 1fr centered
+    grid, 2px top-edge peek, 0.42s .is-topbar-open slide-down, .is-boot-intro
+    hidden state), .topbar-hover-hint 44px dim blink overlay, animated
+    .brand-title-clip, borderless .topbar-welcome-pill, shared
+    .project-title-input / .topbar-case-btn / .autosave-badge, full-height
+    #viewStage & swipe layout (.is-swiping-out / .is-swiping-in z-index
+    stacking), shared .panel/.btn*/.part-tag/.toggle-row/.control-row rules,
+    @media (prefers-reduced-motion: reduce) and body.is-reduced-motion rules.
+  - home.css: #view-home landing hero (.landing-title BreadBox Agbalumo +
+    Batangas wordmark sharing titleConveyorRight gradient, spaced darker
+    #53514b .landing-tagline, #view-home.is-swiping & .has-visited swipe fixes),
+    startup boot curtain & hero morph (.is-boot-intro / .is-boot-revealing /
+    .boot-stage / .boot-progress-wrap / .boot-continue-prompt), .home-bg-layer /
+    .home-bg-canvas animated cross background layer, vertically centered side
+    swipe cues, fixed flippable .scroll-cue-btn, #homeShowcaseFrame (930×450
+    centered, 1150px open Outliner inside 1220px .landing-shell) & collapsible
+    Outliner drawer, Guide, Shortcuts, and FAQ styling.
+  - shop.css: #view-shop 44px Parts Storage subbar, Storage Bins (incl.
+    Favorites bin), grouped card grid, corner badges + favorite star buttons,
+    Component Inspector (incl. favorite star button), and Parts Tray styling.
+  - workbench.css: #view-workbench 44px subbar (with disabled Undo/Redo state),
+    collapsible docks (incl. left-dock Tray / Favorites tab strip & cards),
+    .wb-center-col + 34px .wb-pinned-bar customizable quick options bar (pinned
+    item wrappers, lock badge, unpin button, inline rename input, Excavate
+    divider), Scene Outliner (incl. multi-select highlights), vertical-tabbed
+    Inspector (incl. pin toggle buttons, multi-select chips, cable endpoint
+    rows & color swatches), viewport tool rail/axis triad, status bar,
+    breadboard socket lock badge, and Fit Check result rows.
+  - overlays.css: Viewport drop hint, tooltips, banners, port cable popup,
+    top-right notification stack (.df-notify-stack/.df-notify-card with 0.42s
+    body.is-topbar-open offset), right-click context menu, Case selection
+    modal, Saved Projects modal, and in-app Confirm/Prompt/Alert dialog modal.
+  - settings.css: #view-settings 44px subbar, left category sidebar, settings
+    cards, theme swatch cards, accent chips, custom hex color picker, keybind
+    capture rows, update status box, and app info key-value grid.
+
+[saves/]
+
+  - Folder storing saved cyberdeck project .json files (including _autosave.json
+    and user-saved builds) read/written by server.py and saveManager.js.
+
+[src/]
+
+  - src/main.js: Async boot() awaiting loadAllAppData() from ./breadbox_data/,
+    hydrating settings & theme, initializing sceneSetup, CableManager, all
+    controllers (incl. initSettingsController), persistence, restoring the full
+    session via restoreSessionOnStartup(), jumping to restoredView, idle-deferred
+    thumbnail pre-warming, and running the delta-time render loop (pauses 3D
+    render when appState.currentView !== 'workbench').
+  - src/cutoutGeometry.js: Re-export barrel for buildRectSlabWithHoles,
+    buildCornerWallArc, and buildRoundedPlateWithHoles from src/geometry/.
+
+[src/views/] (Synchronous classic IIFE DOM template injectors)
+
+  - topbarAndModals.js: Populates uniform #topbar ([Parts Storage | Home |
+    Workbench | Settings] nav with SVG icons, animated .brand-title-clip with
+    BreadBox Agbalumo + Batangas .brand-title, borderless #homeWelcomePill
+    welcome text, and #homeRightTools Projects + Import .json) and appends
+    #fileInput, #topbarHoverHint, #contextMenu, #caseModalOverlay,
+    #projectsModalOverlay, and #appDialogOverlay (with #appDialogInputWrap) to
+    #app.
+  - homeView.js: Appends #view-home (.is-boot-intro) to #viewStage
+    (#homeBootStage loading bar + press-any-key gate, .home-bg-layer +
+    #homeCrossCanvas, side swipe cues, fixed flippable #btnHomeScrollGuide,
+    BreadBox HTML/CSS hero wordmark + spaced tagline, CTAs, #homeShowcaseFrame
+    with interactive #btnHomeShowcaseClose and collapsible Outliner drawer,
+    Guide/FAQ).
+  - shopView.js: Appends #view-shop to #viewStage (44px .storage-subbar,
+    Storage Bins, catalog grid container, Component Inspector, and Parts Tray).
+  - workbenchSubbar.js: Appends #view-workbench to #viewStage (44px
+    #workbenchSubbar with Undo/Redo, #projectTitleInput, #btnOpenCaseModal,
+    .autosave-badge, and Projects/Save/Export/Import; empty #workspace; and
+    #workbenchStatusBar).
+  - workbenchViewport.js: Populates #workspace with #left-dock (Tray & Favorites
+    tabs), .wb-center-col containing #wbPinnedOptionsBar (empty #wbPinnedItems
+    slot, dynamic #wbPinnedExcavateSep, and Excavate) above #viewport-wrap
+    (dock-reopen buttons, #viewport, tool rail, axis cluster, banners incl.
+    #measureUnitSelect, port popup), and empty #right-dock.
+  - workbenchInspector.js: Populates #right-dock with Scene Outliner, icon
+    rail, and Part/Multi-Select/Cable/Case/Tools inspector panels (incl. inline
+    pin-to-bar buttons on general controls, inline Rotation Reset 0°, preset-
+    locked case dimensions, cable name/color/End A+B unplug/Insert Before &
+    After bend controls, and Fit & Circuit Check).
+  - settingsView.js: Appends #view-settings to #viewStage (#settingsSubbar,
+    category sidebar, Startup & Motion, Theme & Backgrounds, Graphics Quality,
+    Session Restore/Saves/Server, Keybindings, Updates & App Info).
+
+[src/core/]
+
+  - state.js: Global appState singleton (views, settings ref, trayItems,
+    favoriteParts, pinnedOptions, activeLeftTab, camera/env/lighting settings,
+    placedParts, partsById, selectedPart + selectedParts multi-select list,
+    clipboard, undo/redo stacks, active drafts for hole/measure/cable/plug/
+    breadboard modes, and actions registry).
+  - appData.js: Pure local-device persistence manager reading/writing
+    ./breadbox_data/{settings,preferences,session}.json via server.py with
+    debounced writes and sendBeacon/keepalive flushing on unload (zero
+    localStorage).
+  - settings.js: Persistent settings store, APP_VERSION/APP_SCHEMA_VERSION,
+    THEME_PRESETS, ACCENT_PRESETS, BACKGROUND_MODES (Cross Field + active;
+    others Coming Soon), GRAPHICS_PRESETS, AUTOSAVE_OPTIONS,
+    KEYBIND_DEFINITIONS, session restore defaults, CSS theme/reduced-motion DOM
+    applicator, keybind normalizer/matcher/formatter, and compareSemver().
+  - sceneSetup.js: Exports shared createGridGroup, createDeskEnvironment (walnut
+    desk, dark-theme ESD work mat, brass ESD snap + cord, solder wire spool,
+    machined stand + precision screwdrivers), createLightingRig,
+    applyLightingToRig, syncShadowsOnVisualRoots, and initializes Workbench
+    WebGLRenderer (direct renderScale pixel ratio + live applyGraphicsSettings
+    for shadows/filtering), RoomEnvironment PMREM, PerspectiveCamera,
+    OrbitControls, TransformControls, ResizeObserver, smooth Full/Source
+    lighting interpolation, Void/Desk transitions, freeMountGroup, and
+    resizeViewport().
+  - history.js: captureHistoryEntry(), recordHistory(), restoreHistoryEntry(),
+    undo(), redo(), syncHistoryButtons(). Serializes full case + parts + cables
+    state (max 100) and updates Undo/Redo button disabled states.
+  - persistence.js: buildProjectPayload() (v9 JSON including sceneSettings),
+    loadProjectPayload(), resetToNewBuild(), excavateBuild(), initPersistence()
+    (configurable autosave interval, pre-save name prompt + auto-ID fallback,
+    Save, Export, Import, status updates, notifications, plus live
+    buildSessionSnapshot(), scheduleSessionSave(), saveSessionNow(), and
+    restoreSessionOnStartup() with exit flushing).
+  - saveManager.js: Pure local-device project file storage for ./saves/ via
+    server.py or Chromium Folder Picker (zero localStorage fallback), with
+    generateDefaultSaveBase() (8digits-YYYY-MM-DD-HH-MM-SS) and renameSave().
+  - partThumbnails.js: Offscreen WebGLRenderer that asynchronously renders clean
+    isometric PNG thumbnails using async toBlob encoding and frame-friendly
+    yielding for every entry in PART_CATALOG for Parts Storage, Tray &
+    Favorites.
+
+[src/geometry/]
+
+  - rectSlab.js: Procedural 3D CSG-like axis-aligned slab generator supporting
+    arbitrary/overlapping rectangular cutouts (buildRectSlabWithHoles) and
+    smooth rounded corner arcs (buildCornerWallArc).
+  - roundedPlate.js: Procedural horizontal rounded-corner plate with polygon-
+    clipped rectangular holes (buildRoundedPlateWithHoles) for floors, lids,
+    PCBs, and acrylic panes.
+
+[src/case/]
+
+  - caseConfig.js: CASE_CATALOG presets (evergreen58, pelican1170, compact1040,
+    open_frame, custom_box), DEFAULT_CASE_CONFIG, CASE_SURFACE_LABELS,
+    getCasePreset().
+  - Evergreen58Case.js: Parametric enclosure coordinator class (materials,
+    cutout add/remove/clear, view modes clear/clear-no-outline/xray/wire, lid
+    pivot, liner toggle; delegates geometry to caseBaseBuilder.js, caseLidBuilder.js,
+    and caseLiner.js).
+  - caseBaseBuilder.js: buildCaseBase() — builds base floor, bottom fillets,
+    walls/corners, open-frame posts/rails, collar/gasket, exterior ribs, carry
+    loops, and rear hinges.
+  - caseLidBuilder.js: buildCaseLid() and updateCaseClearanceBox() — builds lid
+    walls/corners, crown shoulder tiers, top plate, lid ribs, twist/dual
+    latches, and interior clearance wireframe envelopes.
+  - caseGeometry.js: Geometry helpers for rounded profile stacks, wire clearance
+    envelopes, lid crown ribs, central twist latch, dual latches, and carry
+    loops.
+  - caseLiner.js: buildCaseLiner() — builds interior shock-absorbing rubber
+    boot liner with cuttable walls/floor and perimeter flutes.
+
+[src/cables/]
+
+  - cableCatalog.js: CONNECTOR_LABELS, DUPONT_WIRE_COLORS, CABLE_COLOR_PRESETS,
+    CABLE_TYPES, inferPortKind(), isPortCompatible(),
+    getCableOptionsForPortKind(), getReversedCableType(), plugStyleForKind(),
+    getPlugFreeEndQuaternion().
+  - cableRouting.js: getEndpointTransforms(), clearCableGroup(),
+    disposeWaypointMesh(), rebuildWaypointMeshes() (sleek CAD diamond bend
+    nodes + active selection collar), and updateSingleCableVisuals()
+    (CatmullRom splines, plug stubs, length calculation in mm).
+  - cableManager.js: CableManager class managing cable lifecycle, 4-pin JST
+    splitters (addHarness4), floating free ends (detachEndAToFreeEnd +
+    detachToPortToFreeEnd), fixed-position bend insertion/removal
+    (insertBendPoint before/after, removeBendPointAt), custom color/label
+    editing, selection, and serialization.
+  - stubMeshes.js: Builds detailed 3D plug housings + strain reliefs inserted
+    into ports (usba, usbc, microusb, hdmi, microhdmi, trs35, dupont, jst4, pwm,
+    spk_wire, sma, barrel_dc, header_2x4).
+  - freeEndMeshes.js: Builds draggable/rotatable floating plug ends for
+    unconnected cable terminations (buildFreeEndMesh).
+
+[src/controllers/]
+
+  - uiPanels.js: Topbar navigation, Windows 11-style auto-hide topbar hover/
+    focus controller (26px near-top on Home, empty-space-only <= 34px trigger
+    with 28px/18px control & group proximity exclusion on #storageSubbar /
+    #workbenchSubbar / #settingsSubbar, 62px keep-open zone, 120ms close delay,
+    clicked buttons do not pin focus, setTopbarOpen, syncs body.is-topbar-open)
+    & startup-only 2x Home #topbarHoverHint blink, device username fetch
+    (/api/system-user, emits df:boot-step 'user'), 4-view directional swipe
+    transitions across #viewStage (respecting isReducedMotionActive() &
+    preserveScroll), left-dock Tray / Favorites tab switching & right-dock
+    collapse/expand (triggering session save), right-tab routing, Case modal,
+    Status Bar, in-app Confirm/Prompt/Alert modal, Excavate, and initializes
+    notifications, cableInspectorPanel, caseSettingsPanel, fitBomPanel, and
+    pinnedBar.
+  - settingsController.js: Settings page bindings, surface theme swatches &
+    accent chips/custom hex picker, Coming Soon background dropdown, Quality
+    Presets & live graphics sync, Session Restore toggles + Save/Clear Session,
+    Autosave interval, Localhost Port (/api/server-config), interactive keybind
+    recorder with conflict detection, GitHub release update checker, runtime
+    info cards, and Reset All Settings.
+  - pinnedBar.js: Customizable Workbench Pinned Options Bar (#wbPinnedOptionsBar),
+    empty by default, max 8 pinned items persisted on disk in
+    ./breadbox_data/preferences.json, toggles via Inspector .pin-opt-btn buttons,
+    shows locked/disabled state for selection/case-gated options, triggers Fit &
+    Circuit Check, and shows dynamic divider before Excavate.
+  - notifications.js: Reusable top-right notification stack (#dfNotifyStack)
+    popping down into the top-right corner; registers showNotification,
+    dismissNotification, and clearNotifications on appState.actions.
+  - cableInspectorPanel.js: Cable Outliner list, selectCable(), multi-unit
+    length readout, post-route name & jacket color editing, End A/End B unplug
+    controls, Insert Before/After/Remove Selected bend points, free-end
+    attach/detach, plug length/exit lead controls, harness deletion.
+  - caseSettingsPanel.js: Smooth lid 0°/95° animation, Workspace/Env/Light/Fly
+    UI sync, Case interior readout, liner/grid/bounds toggles, and syncs
+    pinnedBar on state changes.
+  - electricalCheck.js: Union-Find netlist & breadboard circuit safety checker
+    (runElectricalCheck: power-to-GND shorts, 5V-to-3.3V rail conflicts, 5V into
+    3.3V GPIO overvoltage, shorted 2-pin components, LED polarity/resistor
+    checks, and missing shared ground across interacting modules).
+  - fitBomPanel.js: Fit & Circuit Check (runFitCheck: enclosure interior bounds,
+    part-vs-part 3D overlap detection, runElectricalCheck, floating cable ends)
+    and CSV/TXT BOM export (exposes exportBom on appState.actions).
+  - homeController.js: Startup boot sequence (honors skipIntro, reducedMotion,
+    and direct non-Home session restore), landing hero CTAs, side/bottom swipe/
+    scroll cues, 115px proximity label fade-in, scroll-threshold & click flip
+    logic for #btnHomeScrollGuide ("Guide & FAQ" <-> "Back"), Outliner drawer
+    toggle + scroll session saves, tethered magnetic drag on .showcase-chrome,
+    close-button easter egg notification, and initializes homeCrossBg +
+    homeShowcase3D + projectsModal.
+  - homeCrossBg.js: Interactive Canvas2D Home background (#homeCrossCanvas)
+    rendering the textured grid of waving `+` crosses with crest-vs-trough
+    lighting, tight-radius (95px) magnetic cursor repulsion tinted by active
+    accent hex, Animated/Static motion toggle, contrast slider, and 30% minimum
+    visibility floor behind UI elements (auto-pauses off-Home and honors
+    isReducedMotionActive()).
+  - homeShowcase3D.js: Live orbit-only 3D preview (./home.json) respecting
+    homePreviewEnabled, direct renderScale pixel ratio, shadow quality, and
+    skipIntro frame yield, with demand-driven idle rendering, synchronous resize
+    repainting, click-to-select, yellow glow + anti-aliased multi-ring
+    silhouette outline shader, Outliner list, and df:boot-step 'preview'.
+  - projectsModal.js: Saved Projects modal (#projectsModalOverlay, ./saves/
+    list, Open/Rename/Export/Delete, Resume Auto-Save, New Blank Build, Import,
+    Connect Folder; all confirmations/errors in-app).
+  - shopController.js: Parts Storage search/quick filters/sort, Storage Bins
+    (incl. Favorites bin), animated grouped catalog grid, star Favorite toggle
+    persisted in ./breadbox_data/preferences.json, session filter capture/
+    restore, and wires shopInspector + shopTray via ctx.
+  - shopInspector.js: Parts Storage Component Inspector clickable datasheet
+    with Favorite star toggle.
+  - shopTray.js: Quantity-free reusable Parts Tray + Workbench Favorites tab
+    (#workbenchFavoritesList) synced between Storage and Workbench left dock,
+    supporting click-to-spawn, drag-and-drop into 3D, and unstar actions.
+  - partsController.js: Part lifecycle (createPartInstance, spawnPart,
+    spawnPartAtWorldPoint, copy/paste/duplicate/delete), Shift+Click
+    multi-select (selectedParts), multi-part gizmo drag delta sync,
+    alignSelectedParts (centerX/centerZ/minY/resetRot/dropFloor), gizmo axis
+    locking, and initializes partsOutliner, partsInspector, and partHelpers.
+  - partsOutliner.js: Scene Outliner parts list with visibility eye & lock
+    toggles, Shift+Click multi-select, and search filtering.
+  - partsInspector.js: Part Properties inspector fields, Multi-Selection align/
+    batch actions, transform/dimension bindings (with case dimensions locked),
+    Rotation Reset 0° + pinnedBar sync (applyGizmoSnap, resetSelectedRotation,
+    toggleGizmoSpace), pinLift slider, LED/resistor/dongle/case controls.
+  - partHelpers.js: Specialized part actions with in-app notifications: snap/wire
+    heatsink to Pi 4B, battery cover toggle, AA holder power switch, acrylic
+    snap-to-standoffs / fit-case, dongle USB-A/C switch & direct port plug-in,
+    stack-on-surface-below.
+  - breadboardPlugRules.js: BREADBOARD_TYPES, MAX_BB_LIFT, PITCH (2.54 mm),
+    PLUG_RULES, isBreadboardPart(), isBreadboardPluggable(), rotateGridOffset().
+  - breadboardPlacement.js: Hole occupancy, raycast hole picking, footprint
+    validation (incl. trench straddling), two-hole/footprint seating, pinLift
+    sync, syncPluggedPartsForBreadboard(), unplugPartFromBreadboard().
+  - breadboardController.js: Breadboard plug/wire interaction modes, live ring
+    previews, DuPont 1–6 color bar, and re-exports plug rules/helpers.
+  - directPlugSnap.js: Direct no-wire snapping (USB dongles/ALFA -> USB ports,
+    RP-SMA antennas -> SMA ports, nrf24 -> nrf24_socket).
+  - portPopupMenu.js: Port click cable/direct-plug popup and port highlight
+    states (idle / pickDest).
+  - cablePickController.js: 2-step cable routing, floating air-end placement,
+    4-pin splitter queue, and wires directPlugSnap + portPopupMenu.
+  - holeCutController.js: H Cut Hole mode (Auto/Acrylic/Case/Liner), drag
+    rectangle preview (Shift = square), and cutout list management.
+  - measureController.js: M 3D Point-to-Point Measure mode with selectable
+    mm / cm / in and combined readouts.
+  - contextMenuController.js: Right-click menus for parts, ports, cables, and
+    empty viewport with animated open/close.
+  - flyNavigation.js: Custom-keybind-aware WASD Fly Navigation (toggleFly,
+    RMB+WASD temporary fly, freelook, scroll speed, and Iso/Top/Front/Side
+    camera presets).
+  - viewportInteraction.js: Raycasting for ports/breadboards/parts/cables,
+    Shift+Click multi-select, TransformControls multi-drag sync, OrbitControls
+    camera session saving, HTML5 drag-and-drop from Tray & Favorites into 3D,
+    and custom-keybind-aware global keyboard shortcuts.
+
+[src/parts/]
+
+  - index.js: Central registry exporting PART_CATALOG, PART_BUILDERS,
+    PART_CATEGORIES, CATEGORY_PASTELS (non-blue pastels), catalog descriptions/
+    specs/mountability badges, and 5 antenna variants.
+  - PartInstance.js: Wrapper class for every placed object (parts & cases).
+    Builds visuals, registers ports & hitboxes, manages bbMount and acrylic
+    holes, primary/secondary selection outlines, getPortWorldTransform(),
+    getElectricalSnapshot(), and serialize().
+  - helpers.js: Shared mesh/geometry helpers (addBox, disposeObject,
+    roundRectPath, buildRoundedSquareFaceWithHole, buildMountingEarGeometry).
+  - pinColors.js: Signal-to-color mapping (SIGNAL_PIN_COLORS,
+    getSignalPinColor).
+  - bbLeadHelper.js: buildBentLead() CatmullRom tube builder for axial/radial
+    leads.
+  - casePart.js: Generates CASE_PART_METAS from CASE_CATALOG so cases act as
+    placeable/movable parts.
+
+    Hardware Part Modules (each exports meta and build()):
+
+      - Compute: pi4.js (40-pin GPIO + HDMI/USB/GbE), heatsink.js (PWM fan
+        block), esp32.js (30-pin DevKitV1), picow.js (40-pin RP2040 + Wi-Fi).
+      - Displays: cyd.js (2.8" ESP32 touchscreen + JST4 ports), lcd5.js (5"
+        IPS), lcd7.js (7" IPS), oled.js (0.96" I2C SSD1306).
+      - Prototyping: breadboard.js (400-tie + getBreadboardLayout),
+        breadboard830.js, breadboard170.js, led.js, resistor.js (EIA color
+        bands), capacitor.js (100uF radial), ceramicCap.js (104), transistor.js
+        (TO-92 2N2222), tactswitch.js (4-pin straddle), potentiometer.js (10k),
+        buzzer.js (5V piezo).
+      - Power: battery.js (49800mAh solar bank + removable port cover),
+        aaHolder.js (shared builder), aa2Holder.js (3V), aa4Holder.js (5V),
+        switch.js (rocker switch).
+      - Input & Audio: keyboard.js (Rii K06), minispeaker.js, volpod.js.
+      - Wireless: alfa.js (AWUS036ACS USB WiFi), dongle.js (USB-A/C RF dongle),
+        nrf24.js (PA+LNA SMA + 2×4 header), nrf24_socket.js (3.3V breakout),
+        antenna24g.js (5 RP-SMA variants), adf4351.js (PLL RF eval board).
+      - Mounts & Generic: acrylic.js (cuttable pane), standoff.js (M3 hex),
+        duallock.js, circle.js, custom.js.
+
+[src/parts/textures/]
+
+  - batteryTextures.js: Procedural CanvasTextures + bump maps for solar panel,
+    Qi backplate, grip bumps, and rubber USB flap.
+  - keyboardTextures.js: Rii K06 keycap legends, touchpad, and bump map.
+  - lcd5Textures.js: Kali Linux desktop screen + detailed LCD5 rear PCB.
+  - pi4Textures.js: Pi 4B PCB silkscreen/traces/bump map, Broadcom SoC, and RAM.

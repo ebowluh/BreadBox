@@ -1,157 +1,125 @@
 {
   "version": 9,
   "projectName": "Untitled Cyberdeck",
-  "updatedAt": "2026-11-27T07:19:02.656Z",
-  "hasCase": false,
-  "caseConfig": null,
+  "updatedAt": "2026-12-03T22:04:13.909Z",
+  "hasCase": true,
+  "caseConfig": {
+    "caseType": "evergreen58",
+    "caseStyle": "molded_twist",
+    "innerWidth": 205.7,
+    "innerDepth": 104.1,
+    "baseInnerHeight": 92.2,
+    "lidInnerHeight": 17,
+    "wallThickness": 3.2,
+    "cornerRadius": 26,
+    "baseChamferHeight": 11.5,
+    "baseChamferInset": 9,
+    "lidSkirtHeight": 8,
+    "lidCrownInset": 7.5,
+    "linerThickness": 4.5,
+    "linerRibDepth": 2.2,
+    "showLiner": true,
+    "showClearanceBox": false,
+    "lidAngleDeg": 95,
+    "viewMode": "xray",
+    "holes": {
+      "base_right": [
+        {
+          "uMin": -9.3,
+          "uMax": 24.6,
+          "vMin": 33.3,
+          "vMax": 63.8
+        }
+      ],
+      "base_back": [
+        {
+          "uMin": 24.5,
+          "uMax": 45.2,
+          "vMin": 14.7,
+          "vMax": 29
+        }
+      ]
+    }
+  },
+  "sceneSettings": {
+    "envMode": "desk",
+    "lightMode": "source",
+    "lightIntensity": 1,
+    "lightSourceTilt": 24,
+    "lightSourceAzimuth": 38,
+    "gridVisible": true
+  },
   "trayItems": [
     {
-      "type": "breadboard830",
-      "qty": 1
+      "type": "case_evergreen58"
     },
     {
-      "type": "antenna24g",
-      "qty": 1
+      "type": "pi4"
     },
     {
-      "type": "adf4351",
-      "qty": 1
+      "type": "breadboard400"
     },
     {
-      "type": "nrf24",
-      "qty": 1
+      "type": "lcd5"
     },
     {
-      "type": "nrf24_socket",
-      "qty": 1
+      "type": "battery"
     }
   ],
   "parts": [
     {
-      "id": "part_1",
-      "type": "breadboard830",
-      "name": "Breadboard 830",
-      "mountTarget": "world",
-      "dims": {
-        "w": 165.1,
-        "d": 54.6,
-        "h": 9.5,
-        "customPorts": [
-          {
-            "id": "bb_47h",
-            "label": "Row 47 \u00b7 Col h",
-            "color": 3718648,
-            "pos": [
-              38.10000000000001,
-              9.5,
-              8.89
-            ],
-            "dir": [
-              0,
-              1,
-              0
-            ],
-            "kind": "dupont",
-            "pinMeta": {
-              "signal": "BB_TIE",
-              "holeId": "47h",
-              "netId": "main_47_bot"
-            }
-          }
-        ]
-      },
-      "position": [
-        0,
-        0,
-        0
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ]
-    },
-    {
-      "id": "part_2",
-      "type": "adf4351",
-      "name": "ADF4351 Eval Board",
-      "mountTarget": "world",
-      "dims": {
-        "w": 65,
-        "d": 48,
-        "h": 14
-      },
-      "position": [
-        0,
-        55,
-        -35
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ]
-    },
-    {
-      "id": "part_3",
-      "type": "antenna24g",
-      "name": "2.4GHz Antenna",
-      "mountTarget": "world",
-      "dims": {
-        "w": 20,
-        "d": 9.5,
-        "h": 108,
-        "variant": "articulated",
-        "hingeDeg": 90,
-        "rpSma": true
-      },
-      "position": [
-        -53.5,
-        51,
-        -42.2
-      ],
-      "rotation": [
-        -3.141592653589793,
-        0,
-        -3.141592653589793
-      ]
-    },
-    {
-      "id": "part_4",
-      "type": "nrf24",
-      "name": "nRF24L01+ PA+LNA",
-      "mountTarget": "world",
-      "dims": {
-        "w": 41,
-        "d": 15,
-        "h": 16.5,
-        "pinLift": 0
-      },
-      "position": [
-        -43,
-        58,
-        97
-      ],
-      "rotation": [
-        -3.141592653589793,
-        0,
-        -3.141592653589793
-      ]
-    },
-    {
       "id": "part_7",
-      "type": "nrf24_socket",
-      "name": "nRF24 Socket Breakout",
+      "type": "case_evergreen58",
+      "name": "Evergreen 58 (Clear)",
       "mountTarget": "world",
       "dims": {
-        "w": 26,
-        "d": 18.5,
-        "h": 12.2
+        "w": 212.1,
+        "d": 110.5,
+        "h": 115.6,
+        "caseType": "evergreen58",
+        "caseConfig": {
+          "caseType": "evergreen58",
+          "caseStyle": "molded_twist",
+          "innerWidth": 205.7,
+          "innerDepth": 104.1,
+          "baseInnerHeight": 92.2,
+          "lidInnerHeight": 17,
+          "wallThickness": 3.2,
+          "cornerRadius": 26,
+          "baseChamferHeight": 11.5,
+          "baseChamferInset": 9,
+          "lidSkirtHeight": 8,
+          "lidCrownInset": 7.5,
+          "linerThickness": 4.5,
+          "linerRibDepth": 2.2,
+          "showLiner": true,
+          "showClearanceBox": false,
+          "lidAngleDeg": 95,
+          "viewMode": "xray",
+          "holes": {
+            "base_right": [
+              {
+                "uMin": -9.3,
+                "uMax": 24.6,
+                "vMin": 33.3,
+                "vMax": 63.8
+              }
+            ],
+            "base_back": [
+              {
+                "uMin": 24.5,
+                "uMax": 45.2,
+                "vMin": 14.7,
+                "vMax": 29
+              }
+            ]
+          }
+        }
       },
       "position": [
-        19,
-        44,
-        97
+        0,
+        0,
+        0
       ],
       "rotation": [
         0,
@@ -161,25 +129,413 @@
     },
     {
       "id": "part_8",
-      "type": "antenna24g",
-      "name": "2.4GHz Antenna",
-      "mountTarget": "world",
+      "type": "battery",
+      "name": "49800mAh Battery",
+      "mountTarget": "base",
       "dims": {
-        "w": 20,
-        "d": 9.5,
-        "h": 108,
-        "variant": "articulated",
-        "hingeDeg": 90,
-        "rpSma": true
+        "w": 142.2,
+        "d": 73.7,
+        "h": 21.3,
+        "coverOpen": true
       },
       "position": [
-        96,
-        73,
-        -13
+        21,
+        7.7,
+        -8
+      ],
+      "rotation": [
+        3.141592653589793,
+        -1.2246467991473532e-16,
+        3.141592653589793
+      ]
+    },
+    {
+      "id": "part_9",
+      "type": "breadboard400",
+      "name": "Breadboard 400",
+      "mountTarget": "base",
+      "dims": {
+        "w": 82.5,
+        "d": 54.6,
+        "h": 9.5,
+        "customPorts": [
+          {
+            "id": "bb_t_plus_25",
+            "label": "Top + Rail (25)",
+            "color": 3718648,
+            "pos": [
+              35.56000000000001,
+              9.5,
+              -24.13
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "t_plus_25",
+              "netId": "rail_tp_L"
+            }
+          },
+          {
+            "id": "bb_t_minus_25",
+            "label": "Top - Rail (25)",
+            "color": 3718648,
+            "pos": [
+              35.56000000000001,
+              9.5,
+              -21.59
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "t_minus_25",
+              "netId": "rail_tm_L"
+            }
+          },
+          {
+            "id": "bb_29a",
+            "label": "Row 29 \u00b7 Col a",
+            "color": 3718648,
+            "pos": [
+              34.290000000000006,
+              9.5,
+              -13.97
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "29a",
+              "netId": "main_29_top"
+            }
+          },
+          {
+            "id": "bb_25a",
+            "label": "Row 25 \u00b7 Col a",
+            "color": 3718648,
+            "pos": [
+              24.130000000000003,
+              9.5,
+              -13.97
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "25a",
+              "netId": "main_25_top"
+            }
+          },
+          {
+            "id": "bb_t_plus_24",
+            "label": "Top + Rail (24)",
+            "color": 3718648,
+            "pos": [
+              33.02,
+              9.5,
+              -24.13
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "t_plus_24",
+              "netId": "rail_tp_L"
+            }
+          },
+          {
+            "id": "bb_28b",
+            "label": "Row 28 \u00b7 Col b",
+            "color": 3718648,
+            "pos": [
+              31.75,
+              9.5,
+              -11.43
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "28b",
+              "netId": "main_28_top"
+            }
+          },
+          {
+            "id": "bb_22a",
+            "label": "Row 22 \u00b7 Col a",
+            "color": 3718648,
+            "pos": [
+              16.510000000000005,
+              9.5,
+              -13.97
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "22a",
+              "netId": "main_22_top"
+            }
+          },
+          {
+            "id": "bb_20a",
+            "label": "Row 20 \u00b7 Col a",
+            "color": 3718648,
+            "pos": [
+              11.43,
+              9.5,
+              -13.97
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "20a",
+              "netId": "main_20_top"
+            }
+          },
+          {
+            "id": "bb_t_minus_24",
+            "label": "Top - Rail (24)",
+            "color": 3718648,
+            "pos": [
+              33.02,
+              9.5,
+              -21.59
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "t_minus_24",
+              "netId": "rail_tm_L"
+            }
+          },
+          {
+            "id": "bb_t_plus_17",
+            "label": "Top + Rail (17)",
+            "color": 3718648,
+            "pos": [
+              12.700000000000003,
+              9.5,
+              -24.13
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "t_plus_17",
+              "netId": "rail_tp_L"
+            }
+          }
+        ]
+      },
+      "position": [
+        159,
+        0,
+        3.0000000000000284
+      ],
+      "rotation": [
+        0,
+        1.5707963267948966,
+        0
+      ]
+    },
+    {
+      "id": "part_10",
+      "type": "pi4",
+      "name": "Pi 4B",
+      "mountTarget": "base",
+      "dims": {
+        "w": 85,
+        "d": 56,
+        "h": 17
+      },
+      "position": [
+        46,
+        29,
+        -18
       ],
       "rotation": [
         0,
         0,
+        0
+      ]
+    },
+    {
+      "id": "part_11",
+      "type": "lcd5",
+      "name": "5\" IPS LCD",
+      "mountTarget": "lid",
+      "dims": {
+        "w": 121.2,
+        "d": 95.3,
+        "h": 7.1
+      },
+      "position": [
+        0,
+        16,
+        55.25
+      ],
+      "rotation": [
+        3.141592653589793,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_12",
+      "type": "heatsink",
+      "name": "PWM Heatsink",
+      "mountTarget": "base",
+      "dims": {
+        "w": 64,
+        "d": 49,
+        "h": 13
+      },
+      "position": [
+        36,
+        32.7,
+        -18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_13",
+      "type": "led",
+      "name": "5mm LED",
+      "mountTarget": "base",
+      "dims": {
+        "w": 6.2,
+        "d": 6.2,
+        "h": 14.5,
+        "color": "#ef4444",
+        "leadSpan": 7.62,
+        "pinLift": 2.8,
+        "bbMount": {
+          "breadboardId": "part_9",
+          "mode": "two_hole",
+          "flipped": false,
+          "rotSteps": 0,
+          "centerX": 0,
+          "centerZ": 0,
+          "yaw": 0,
+          "pinYOffset": 4,
+          "liftY": 2.8,
+          "pins": [
+            {
+              "portId": "anode",
+              "holeId": "23b",
+              "netId": "main_23_top"
+            },
+            {
+              "portId": "cathode",
+              "holeId": "20b",
+              "netId": "main_20_top"
+            }
+          ]
+        }
+      },
+      "position": [
+        147.57,
+        8.3,
+        -12.239999999999975
+      ],
+      "rotation": [
+        0,
+        -1.5707963267948966,
+        0
+      ]
+    },
+    {
+      "id": "part_14",
+      "type": "resistor",
+      "name": "220\u03a9 Resistor",
+      "mountTarget": "base",
+      "dims": {
+        "w": 11,
+        "d": 3,
+        "h": 7.2,
+        "ohms": "220",
+        "leadSpan": 12.7,
+        "pinLift": 0,
+        "bbMount": {
+          "breadboardId": "part_9",
+          "mode": "two_hole",
+          "flipped": false,
+          "rotSteps": 0,
+          "centerX": 0,
+          "centerZ": 0,
+          "yaw": 0,
+          "pinYOffset": 4,
+          "liftY": 0,
+          "pins": [
+            {
+              "portId": "lead_a",
+              "holeId": "28a",
+              "netId": "main_28_top"
+            },
+            {
+              "portId": "lead_b",
+              "holeId": "23a",
+              "netId": "main_23_top"
+            }
+          ]
+        }
+      },
+      "position": [
+        145.03,
+        5.5,
+        -22.399999999999977
+      ],
+      "rotation": [
+        0,
+        -1.5707963267948966,
         0
       ]
     }
@@ -187,27 +543,318 @@
   "cables": [
     {
       "id": "cable_1",
-      "fromPartId": "part_2",
-      "fromPortId": "mclk_in",
-      "toPartId": "part_8",
-      "toPortId": "sma_base",
+      "fromPartId": "part_11",
+      "fromPortId": "hdmi_in",
+      "toPartId": "part_10",
+      "toPortId": "hdmi1",
+      "fromKind": "hdmi",
+      "toKind": "microhdmi",
+      "label": null,
+      "color": null,
       "harnessId": null,
       "branchIndex": null,
       "branchCount": null,
-      "branchColor": 14251782,
+      "branchColor": 1778224,
       "branchLabel": null,
       "freeEndKind": null,
       "freeEnd": null,
-      "type": "sma_sma",
-      "plugLength": 10.5,
+      "type": "hdmi",
+      "plugLength": 16,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            25.299999999999997,
+            14,
+            56.94381846235874
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_3",
+      "fromPartId": "part_11",
+      "fromPortId": "usb_pwr",
+      "toPartId": "part_10",
+      "toPortId": "usb2_top",
+      "fromKind": "microusb",
+      "toKind": "usba",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": 1976635,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "micro_usba",
+      "plugLength": 13,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.3333333333333333,
+          "offset": [
+            38.133333333333326,
+            14,
+            -10.564949260273679
+          ]
+        },
+        {
+          "t": 0.6666666666666666,
+          "offset": [
+            37.06666666666666,
+            -20.83901389803428,
+            19.71752536986316
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_4",
+      "fromPartId": "part_10",
+      "fromPortId": "gpio_pin_2",
+      "toPartId": "part_9",
+      "toPortId": "bb_t_plus_25",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": 15680580,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "dupont_red",
+      "plugLength": 9,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            43.629999999999995,
+            16.549999999999997,
+            23.164999999999992
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_5",
+      "fromPartId": "part_10",
+      "fromPortId": "gpio_gnd",
+      "toPartId": "part_9",
+      "toPortId": "bb_t_minus_25",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": 3900150,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "dupont_blu",
+      "plugLength": 9,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            49.82000000000001,
+            20.549999999999997,
+            25.164999999999992
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_6",
+      "fromPartId": "part_8",
+      "fromPortId": "usbc_out",
+      "toPartId": "part_10",
+      "toPortId": "usbc_pwr",
+      "fromKind": "usbc",
+      "toKind": "usbc",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": 15680580,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "usbc",
+      "plugLength": 13,
+      "exitLead": 9.5,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            -46.511,
+            14.000000000000004,
+            23.649999999999995
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_7",
+      "fromPartId": "part_12",
+      "fromPortId": "pwm_5v",
+      "toPartId": "part_10",
+      "toPortId": "gpio_5v",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": 15680580,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "fan_5v",
+      "plugLength": 8.5,
+      "exitLead": 1.5,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            -2,
+            5.5,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_8",
+      "fromPartId": "part_12",
+      "fromPortId": "pwm_gnd",
+      "toPartId": "part_10",
+      "toPortId": "gpio_pin_10",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": 1579551,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "fan_gnd",
+      "plugLength": 8.5,
+      "exitLead": 1.5,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            0,
+            6.5,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_9",
+      "fromPartId": "part_12",
+      "fromPortId": "pwm_txd",
+      "toPartId": "part_10",
+      "toPortId": "gpio_txd",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": 6333946,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "fan_pwm",
+      "plugLength": 8.5,
+      "exitLead": 1.5,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            2,
+            5.5,
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_11",
+      "fromPartId": "part_9",
+      "fromPortId": "bb_t_plus_24",
+      "toPartId": "part_9",
+      "toPortId": "bb_28b",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": 15680580,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "dupont_red",
+      "plugLength": 9,
       "exitLead": 2,
       "waypoints": [
         {
           "t": 0.5,
           "offset": [
             0,
-            14,
-            0
+            8.14199477670589,
+            6.384999999999977
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_16",
+      "fromPartId": "part_9",
+      "fromPortId": "bb_20a",
+      "toPartId": "part_9",
+      "toPortId": "bb_t_minus_24",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": 3900150,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "dupont_blu",
+      "plugLength": 9,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            0,
+            9.8,
+            -1.77500000000002
           ]
         }
       ]

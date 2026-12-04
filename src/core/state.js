@@ -1,9 +1,13 @@
+// src/core/state.js
 export const appState = {
   currentView: 'home',
   projectName: 'Untitled Cyberdeck',
   projectFilename: null,
+  settings: null,
 
   trayItems: [],
+  favoriteParts: [],
+  pinnedOptions: [],
 
   container: null,
   renderer: null,
@@ -14,6 +18,15 @@ export const appState = {
   gridGroup: null,
   freeMountGroup: null,
 
+  cameraMode: 'orbit',
+  flySpeed: 220,
+  envMode: 'void',
+  lightMode: 'full',
+  lightIntensity: 1.0,
+  lightSourceTilt: 24,
+  lightSourceAzimuth: 38,
+  gridVisible: true,
+
   cyberCase: null,
   activeCasePart: null,
   cableManager: null,
@@ -22,6 +35,7 @@ export const appState = {
   partsById: new Map(),
   nextPartNum: 1,
   selectedPart: null,
+  selectedParts: [],
 
   cablesDirty: false,
   draggingWaypointMesh: null,
@@ -40,6 +54,7 @@ export const appState = {
 
   holeMode: false,
   holeDrag: null,
+  measureMode: false,
 
   bbPlugDraft: null,
   bbWireDraft: null,
@@ -47,6 +62,7 @@ export const appState = {
 
   activePartCategory: 'All',
   partSearchQuery: '',
+  activeLeftTab: 'left-tab-tray',
   activeRightTab: 'inspector-selection',
 
   actions: {},

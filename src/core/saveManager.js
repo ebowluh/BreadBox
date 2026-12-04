@@ -1,9 +1,11 @@
-const LOCAL_INDEX_KEY = 'deckforge_local_saves_v1';
+// src/core/saveManager.js
+// Pure local-device file storage via ./saves/ (server.py) or File System Access folder picker (zero browser localStorage).
+
 const AUTOSAVE_FILENAME = '_autosave.json';
 
 class SaveManager {
   constructor() {
-    this.backendMode = 'checking'; // 'server' | 'folder' | 'local'
+    this.backendMode = 'checking'; // 'server' | 'folder' | 'offline'
     this.dirHandle = null;
     this.savesDirLabel = './saves/';
   }
@@ -20,8 +22,14 @@ class SaveManager {
     } catch {
       // Fallback below
     }
-    this.backendMode = this.dirHandle ? 'folder' : 'local';
+    this.backendMode = this.dirHandle ? 'folder' : 'offline';
     return this.backendMode;
+  }
+
+  getStorageDescription() {
+    if (this.backendMode === 'server') return this.savesDirLabel || './saves/';
+    if (this.backendMode === 'folder') return `Folder: ${this.savesDirLabel}`;
+    return 'Offline (Run LAUNCH.bat or server.py for ./saves/)';
   }
 
   canUseFolderPicker() {
@@ -38,30 +46,26 @@ class SaveManager {
     return this.savesDirLabel;
   }
 
+  generateDefaultSaveBase() {
+    const digits = String(Math.floor(10000000 + Math.random() * 90000000));
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const datePart = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const timePart = `${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+    return `${digits}-${datePart}-${timePart}`;
+  }
+
   slugifyFilename(name) {
-    const clean = String(name || 'untitled-cyberdeck')
-      .trim()
+    const raw = String(name ?? '').trim();
+    if (!raw) {
+      return `${this.generateDefaultSaveBase()}.json`;
+    }
+    const clean = raw
       .toLowerCase()
       .replace(/[^a-z0-9._-]+/g, '-')
       .replace(/^-+|-+$/g, '');
-    const base = clean || 'untitled-cyberdeck';
+    const base = clean || this.generateDefaultSaveBase();
     return base.endsWith('.json') ? base : `${base}.json`;
-  }
-
-  _readLocalMap() {
-    try {
-      return JSON.parse(localStorage.getItem(LOCAL_INDEX_KEY) || '{}');
-    } catch {
-      return {};
-    }
-  }
-
-  _writeLocalMap(map) {
-    try {
-      localStorage.setItem(LOCAL_INDEX_KEY, JSON.stringify(map));
-    } catch (err) {
-      console.warn('LocalStorage quota exceeded:', err);
-    }
   }
 
   _extractMeta(filename, data, fallbackUpdatedAt = null) {
@@ -108,10 +112,7 @@ class SaveManager {
       return list;
     }
 
-    const map = this._readLocalMap();
-    const list = Object.entries(map).map(([filename, data]) => this._extractMeta(filename, data));
-    list.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
-    return list;
+    return [];
   }
 
   async loadSave(filename) {
@@ -131,9 +132,7 @@ class SaveManager {
       return JSON.parse(await file.text());
     }
 
-    const map = this._readLocalMap();
-    if (!map[filename]) throw new Error('Save not found in browser storage');
-    return map[filename];
+    throw new Error('Local server is offline. Run LAUNCH.bat or connect a local folder.');
   }
 
   async writeSave(filename, payload) {
@@ -148,29 +147,42 @@ class SaveManager {
         body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error('Failed to write save file to ./saves/');
-    } else if (this.backendMode === 'folder' && this.dirHandle) {
+      return;
+    }
+
+    if (this.backendMode === 'folder' && this.dirHandle) {
       const fh = await this.dirHandle.getFileHandle(filename, { create: true });
       const writable = await fh.createWritable();
       await writable.write(JSON.stringify(payload, null, 2));
       await writable.close();
+      return;
     }
 
-    // Always mirror into localStorage as an instant backup
-    const map = this._readLocalMap();
-    map[filename] = payload;
-    this._writeLocalMap(map);
+    throw new Error('Local server is offline. Run LAUNCH.bat or connect a local folder to save.');
+  }
+
+  async renameSave(oldFilename, nextDisplayName, explicitFilename = null) {
+    const cleanName = String(nextDisplayName || '').trim() || this.generateDefaultSaveBase();
+    const nextFilename = explicitFilename || this.slugifyFilename(cleanName);
+    const data = await this.loadSave(oldFilename);
+    data.projectName = cleanName;
+    data.updatedAt = new Date().toISOString();
+
+    await this.writeSave(nextFilename, data);
+    if (nextFilename !== oldFilename) {
+      await this.deleteSave(oldFilename);
+    }
+    return { filename: nextFilename, name: cleanName, data };
   }
 
   async deleteSave(filename) {
     if (this.backendMode === 'server') {
       await fetch(`/api/saves/${encodeURIComponent(filename)}`, { method: 'DELETE' });
-    } else if (this.backendMode === 'folder' && this.dirHandle) {
+      return;
+    }
+    if (this.backendMode === 'folder' && this.dirHandle) {
       await this.dirHandle.removeEntry(filename);
     }
-
-    const map = this._readLocalMap();
-    delete map[filename];
-    this._writeLocalMap(map);
   }
 }
 

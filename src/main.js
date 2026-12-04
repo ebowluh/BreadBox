@@ -1,56 +1,116 @@
+// START OF FILE src/main.js
 import { appState } from './core/state.js';
+import { loadAllAppData, isAppDataOnline } from './core/appData.js';
+import { hydrateSettingsFromDisk } from './core/settings.js';
 import { initSceneSetup } from './core/sceneSetup.js';
 import { captureHistoryEntry } from './core/history.js';
 import { initPersistence } from './core/persistence.js';
-import { CableManager } from './cables/CableManager.js';
+import { CableManager } from './cables/cableManager.js';
 import { initHoleCutController } from './controllers/holeCutController.js';
+import { initMeasureController } from './controllers/measureController.js';
 import { initCablePickController } from './controllers/cablePickController.js';
 import { initBreadboardController } from './controllers/breadboardController.js';
 import { initPartsController } from './controllers/partsController.js';
 import { initUiPanels } from './controllers/uiPanels.js';
+import { initSettingsController } from './controllers/settingsController.js';
 import { initHomeController } from './controllers/homeController.js';
 import { initShopController } from './controllers/shopController.js';
 import { initContextMenuController } from './controllers/contextMenuController.js';
 import { initViewportInteraction } from './controllers/viewportInteraction.js';
 
-initSceneSetup();
+async function boot() {
+  await loadAllAppData();
+  hydrateSettingsFromDisk();
 
-appState.cyberCase = null;
-appState.activeCasePart = null;
-appState.cableManager = new CableManager(appState.scene);
+  initSceneSetup();
 
-initHoleCutController();
-initCablePickController();
-initBreadboardController();
-initPartsController();
-initUiPanels();
-initContextMenuController();
-initShopController();
-initHomeController();
-initViewportInteraction();
-initPersistence();
+  appState.cyberCase = null;
+  appState.activeCasePart = null;
+  appState.cableManager = new CableManager(appState.scene);
 
-appState.actions.syncUiFromConfig();
-appState.actions.refreshPortVisuals();
-appState.undoStack.push(captureHistoryEntry());
-appState.actions.setAppView('home');
+  initHoleCutController();
+  initMeasureController();
+  initCablePickController();
+  initBreadboardController();
+  initPartsController();
+  initUiPanels();
+  initSettingsController();
+  initContextMenuController();
+  initShopController();
+  initHomeController();
+  initViewportInteraction();
+  initPersistence();
 
-setTimeout(() => {
-  appState.actions.ensureThumbnailsStarted?.();
-}, 350);
+  appState.actions.syncUiFromConfig();
+  appState.actions.refreshPortVisuals();
+  appState.undoStack.push(captureHistoryEntry());
 
-function animate() {
-  requestAnimationFrame(animate);
-  if (appState.currentView !== 'workbench') return;
+  const restored = appState.actions.restoreSessionOnStartup?.() || {
+    restoredView: 'home',
+    hasSession: false,
+    homeScrollTop: 0,
+  };
 
-  if (appState.cablesDirty) {
-    appState.scene.updateMatrixWorld(true);
-    appState.cableManager.updateAll(appState.partsById, appState.draggingWaypointMesh);
-    appState.actions.updateCableInspectorValues();
-    appState.cablesDirty = false;
+  appState.actions.setAppView(restored.restoredView, {
+    instant: true,
+    preserveScroll: true,
+    skipSessionSave: true,
+  });
+
+  if (restored.restoredView === 'home' && restored.homeScrollTop > 0) {
+    requestAnimationFrame(() => {
+      const homeEl = document.getElementById('view-home');
+      if (homeEl) homeEl.scrollTop = restored.homeScrollTop;
+    });
   }
-  appState.orbitControls.update();
-  appState.renderer.render(appState.scene, appState.camera);
+
+  if (!isAppDataOnline()) {
+    appState.actions.showNotification?.({
+      id: 'local-server-offline',
+      tone: 'peach',
+      title: 'Local Server Offline',
+      message: 'Run LAUNCH.bat or server.py so settings and your live session save to ./breadbox_data/.',
+      duration: 6500,
+    });
+  }
+
+  // Defer background thumbnail pre-warming until initial boot settles
+  setTimeout(() => {
+    const startIdleThumbs = () => appState.actions.ensureThumbnailsStarted?.();
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(startIdleThumbs, { timeout: 2500 });
+    } else {
+      startIdleThumbs();
+    }
+  }, 1800);
+
+  let lastFrameTime = performance.now();
+
+  function animate(now = performance.now()) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+    lastFrameTime = now;
+
+    if (appState.currentView !== 'workbench') return;
+
+    appState.actions.updateCameraFly?.(dt);
+    appState.actions.updateSceneAnimations?.(dt);
+
+    if (appState.cablesDirty) {
+      appState.scene.updateMatrixWorld(true);
+      appState.cableManager.updateAll(appState.partsById, appState.draggingWaypointMesh);
+      appState.actions.updateCableInspectorValues();
+      appState.actions.syncSceneShadows?.();
+      appState.cablesDirty = false;
+    }
+
+    if (appState.orbitControls.enabled) {
+      appState.orbitControls.update();
+    }
+    appState.renderer.render(appState.scene, appState.camera);
+  }
+
+  animate();
 }
 
-animate();
+boot();

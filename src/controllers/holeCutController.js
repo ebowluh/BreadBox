@@ -5,7 +5,7 @@ import { recordHistory } from '../core/history.js';
 export function initHoleCutController() {
   const { scene, camera, orbitControls, transformControls, renderer, container, actions } = appState;
 
-  const btnToggleHoleMode = document.getElementById('btnToggleHoleMode');
+  const btnRailHole = document.getElementById('btnRailHole');
   const holeTargetFilter = document.getElementById('holeTargetFilter');
   const holeStatusBanner = document.getElementById('holeStatusBanner');
   const btnExitHoleBanner = document.getElementById('btnExitHoleBanner');
@@ -16,7 +16,7 @@ export function initHoleCutController() {
   const holePreviewFill = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
     new THREE.MeshBasicMaterial({
-      color: 0xef4444,
+      color: 0xd49696,
       transparent: true,
       opacity: 0.38,
       side: THREE.DoubleSide,
@@ -35,7 +35,7 @@ export function initHoleCutController() {
   );
   const holePreviewBorder = new THREE.LineLoop(
     holePreviewBorderGeo,
-    new THREE.LineBasicMaterial({ color: 0xfacc15 })
+    new THREE.LineBasicMaterial({ color: 0xd8c48a })
   );
   holePreviewGroup.add(holePreviewFill, holePreviewBorder);
   scene.add(holePreviewGroup);
@@ -55,7 +55,7 @@ export function initHoleCutController() {
 
     if (filter === 'auto' || filter === 'acrylic') {
       appState.placedParts.forEach((p) => {
-        if (p.type === 'acrylic' && p.cuttableMesh && isObjVisible(p.cuttableMesh)) {
+        if (p.type === 'acrylic' && p.cuttableMesh && !p.isHidden && isObjVisible(p.cuttableMesh)) {
           list.push(p.cuttableMesh);
         }
       });
@@ -63,7 +63,7 @@ export function initHoleCutController() {
 
     if (filter !== 'acrylic') {
       appState.placedParts.forEach((p) => {
-        if (p.isCasePart && p.caseInstance) {
+        if (p.isCasePart && p.caseInstance && !p.isHidden) {
           list.push(...p.caseInstance.getCuttableMeshes(filter));
         }
       });
@@ -121,16 +121,15 @@ export function initHoleCutController() {
     cancelHoleDrag();
 
     if (active) {
+      actions.setMeasureMode?.(false);
       actions.closePortPopup();
       actions.cancelCablePick();
       actions.cancelPlugPick();
       transformControls.detach();
-      btnToggleHoleMode.textContent = 'Cutting Holes (Esc)';
-      btnToggleHoleMode.classList.add('btn-active');
+      btnRailHole?.classList.add('btn-active');
       holeStatusBanner.classList.remove('hidden');
     } else {
-      btnToggleHoleMode.textContent = 'Cut Hole (H)';
-      btnToggleHoleMode.classList.remove('btn-active');
+      btnRailHole?.classList.remove('btn-active');
       holeStatusBanner.classList.add('hidden');
       portTooltip.classList.add('hidden');
       renderer.domElement.style.cursor = 'default';
@@ -309,13 +308,14 @@ export function initHoleCutController() {
     const clearBtn = document.getElementById('btnClearAcrylicHoles');
     const part = appState.selectedPart;
     if (!part || part.type !== 'acrylic') {
-      list.innerHTML = '';
-      clearBtn.classList.add('hidden');
+      if (list) list.innerHTML = '';
+      clearBtn?.classList.add('hidden');
       return;
     }
 
     const holes = Array.isArray(part.dims.holes) ? part.dims.holes : [];
-    clearBtn.classList.toggle('hidden', holes.length === 0);
+    clearBtn?.classList.toggle('hidden', holes.length === 0);
+    if (!list) return;
     list.innerHTML = '';
 
     holes.forEach((h, idx) => {
@@ -343,25 +343,23 @@ export function initHoleCutController() {
     const list = document.getElementById('caseHolesList');
     const countEl = document.getElementById('caseHoleCount');
     const clearBtn = document.getElementById('btnClearCaseHoles');
-    const cutBtn = document.getElementById('btnCutCaseHole');
 
     if (!appState.cyberCase) {
-      countEl.textContent = '0';
-      clearBtn.classList.add('hidden');
-      if (cutBtn) cutBtn.disabled = true;
-      list.innerHTML = '<div class="empty-msg">No enclosure in scene.</div>';
+      if (countEl) countEl.textContent = '0';
+      clearBtn?.classList.add('hidden');
+      if (list) list.innerHTML = '<div class="empty-msg">No enclosure in scene.</div>';
       return;
     }
 
-    if (cutBtn) cutBtn.disabled = false;
     const items = appState.cyberCase.getAllHolesList();
 
-    countEl.textContent = items.length;
-    clearBtn.classList.toggle('hidden', items.length === 0);
+    if (countEl) countEl.textContent = items.length;
+    clearBtn?.classList.toggle('hidden', items.length === 0);
+    if (!list) return;
     list.innerHTML = '';
 
     if (items.length === 0) {
-      list.innerHTML = '<div class="empty-msg">No holes cut in case yet.</div>';
+      list.innerHTML = '<div class="empty-msg">No holes cut yet (press H in viewport to cut).</div>';
       return;
     }
 
@@ -385,10 +383,10 @@ export function initHoleCutController() {
     });
   }
 
-  btnToggleHoleMode.addEventListener('click', () => setHoleMode(!appState.holeMode));
-  btnExitHoleBanner.addEventListener('click', () => setHoleMode(false));
-  document.getElementById('btnCutAcrylicHole').addEventListener('click', () => setHoleMode(true, 'acrylic'));
-  document.getElementById('btnClearAcrylicHoles').addEventListener('click', () => {
+  btnRailHole?.addEventListener('click', () => setHoleMode(!appState.holeMode));
+  btnExitHoleBanner?.addEventListener('click', () => setHoleMode(false));
+
+  document.getElementById('btnClearAcrylicHoles')?.addEventListener('click', () => {
     const part = appState.selectedPart;
     if (!part || part.type !== 'acrylic') return;
     part.clearHoles();
@@ -396,11 +394,8 @@ export function initHoleCutController() {
     actions.updateInspectorValues();
     recordHistory();
   });
-  document.getElementById('btnCutCaseHole').addEventListener('click', () => {
-    if (!appState.cyberCase) return;
-    setHoleMode(true, 'case');
-  });
-  document.getElementById('btnClearCaseHoles').addEventListener('click', () => {
+
+  document.getElementById('btnClearCaseHoles')?.addEventListener('click', () => {
     if (!appState.cyberCase) return;
     appState.cyberCase.clearAllHoles();
     renderCaseHolesList();

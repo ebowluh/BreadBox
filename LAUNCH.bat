@@ -1,12 +1,10 @@
 @echo off
-title DeckForge Studio Server
+title BreadBox Studio Server
 cd /d "%~dp0"
 
-echo Starting DeckForge Studio on http://localhost:8123 ...
-start "" "http://localhost:8123"
-
-py server.py 2>nul
+echo Starting BreadBox Studio...
+py server.py --open 2>nul
 if errorlevel 1 (
-    python server.py
+    python server.py --open
 )
 pause

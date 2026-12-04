@@ -1,3 +1,4 @@
+// src/controllers/contextMenuController.js
 import { appState } from '../core/state.js';
 import { recordHistory } from '../core/history.js';
 import { isBreadboardPart, isBreadboardPluggable } from './breadboardController.js';
@@ -5,13 +6,22 @@ import { isBreadboardPart, isBreadboardPluggable } from './breadboardController.
 export function initContextMenuController() {
   const { actions, cableManager, partsById, scene } = appState;
   const menuEl = document.getElementById('contextMenu');
+  let hideTimer = null;
 
   function hideContextMenu() {
+    if (!menuEl) return;
     menuEl.classList.add('hidden');
-    menuEl.innerHTML = '';
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(() => {
+      if (menuEl.classList.contains('hidden')) {
+        menuEl.innerHTML = '';
+      }
+    }, 160);
   }
 
   function openContextMenu(clientX, clientY, headerText, entries) {
+    if (!menuEl) return;
+    clearTimeout(hideTimer);
     menuEl.innerHTML = '';
     if (headerText) {
       const h = document.createElement('div');
@@ -94,13 +104,18 @@ export function initContextMenuController() {
       items.push(
         { label: 'Move Case', shortcut: 'W', onClick: () => actions.setGizmoMode('translate') },
         { label: 'Rotate Case', shortcut: 'E', onClick: () => actions.setGizmoMode('rotate') },
+        { label: 'Focus Camera', shortcut: '.', onClick: () => actions.focusCameraOnSelection?.() },
         'sep',
         {
           label: part.caseInstance.config.lidAngleDeg > 5 ? 'Close Lid (0°)' : 'Open Lid (95°)',
           onClick: () => {
-            const btnId = part.caseInstance.config.lidAngleDeg > 5 ? 'btnCloseLid' : 'btnOpenLid';
-            document.getElementById(btnId).click();
+            const targetDeg = part.caseInstance.config.lidAngleDeg > 5 ? 0 : 95;
+            actions.animateLidTo?.(targetDeg);
           },
+        },
+        {
+          label: 'Case Shading, Liner & Cutouts...',
+          onClick: () => actions.switchRightTab('inspector-hardware'),
         },
         {
           label: 'Cut Hole in Case...',
@@ -113,7 +128,9 @@ export function initContextMenuController() {
     } else if (!isPlugged) {
       items.push(
         { label: 'Move Mode', shortcut: 'W', onClick: () => actions.setGizmoMode('translate') },
-        { label: 'Rotate Mode', shortcut: 'E', onClick: () => actions.setGizmoMode('rotate') }
+        { label: 'Rotate Mode', shortcut: 'E', onClick: () => actions.setGizmoMode('rotate') },
+        { label: 'Focus Camera', shortcut: '.', onClick: () => actions.focusCameraOnSelection?.() },
+        { label: 'Hardware Options & Ports...', onClick: () => actions.switchRightTab('inspector-hardware') }
       );
 
       if (appState.cyberCase) {
@@ -235,11 +252,23 @@ export function initContextMenuController() {
     if (!cable) return;
 
     const items = [
-      { label: '+ Add Bend Point', onClick: () => document.getElementById('btnAddBendPt').click() },
-      { label: 'Shorter (Tighter Curve)', onClick: () => document.getElementById('btnShortenCable').click() },
-      { label: 'Longer (+Slack Loop)', onClick: () => document.getElementById('btnLengthenCable').click() },
-      'sep',
+      { label: '+ Insert Bend Before', onClick: () => document.getElementById('btnAddBendBefore')?.click() },
+      { label: '+ Insert Bend After', onClick: () => document.getElementById('btnAddBendAfter')?.click() },
     ];
+
+    if (cable.waypoints.length > 1) {
+      items.push({
+        label: '- Remove Selected Bend',
+        onClick: () => document.getElementById('btnRemoveBendPt')?.click(),
+      });
+    }
+
+    items.push(
+      'sep',
+      { label: 'Tighter Curve', onClick: () => document.getElementById('btnShortenCable').click() },
+      { label: 'Longer (+Slack Loop)', onClick: () => document.getElementById('btnLengthenCable').click() },
+      'sep'
+    );
 
     if (cable.freeEndGroup) {
       items.push({
@@ -250,6 +279,20 @@ export function initContextMenuController() {
         onClick: () => actions.startAttachFreeEnd(cableId),
       });
     } else {
+      if (cableManager.canDetachEndA(cable)) {
+        items.push({
+          label: 'Unplug End A (Make Floating)',
+          onClick: () => {
+            scene.updateMatrixWorld(true);
+            if (cableManager.detachEndAToFreeEnd(cableId, partsById)) {
+              cableManager.updateAll(partsById);
+              actions.selectCable(cableId, 0, 'freeEnd');
+              actions.renderCablesList();
+              recordHistory();
+            }
+          },
+        });
+      }
       items.push({
         label: 'Unplug End B (Make Floating)',
         onClick: () => {
@@ -289,7 +332,8 @@ export function initContextMenuController() {
       });
     }
 
-    openContextMenu(x, y, cable.branchLabel ? `Wire: ${cable.branchLabel}` : 'Cable Options', items);
+    const headerTitle = cable.label || (cable.branchLabel ? `Wire: ${cable.branchLabel}` : 'Cable Options');
+    openContextMenu(x, y, headerTitle, items);
   }
 
   function showViewportContextMenu(x, y) {
@@ -315,6 +359,11 @@ export function initContextMenuController() {
         label: appState.holeMode ? 'Exit Cut Hole Mode' : 'Cut Hole in Case / Acrylic',
         shortcut: 'H',
         onClick: () => actions.setHoleMode(!appState.holeMode),
+      },
+      {
+        label: appState.measureMode ? 'Exit Measure Mode' : 'Measure 3D Distance',
+        shortcut: 'M',
+        onClick: () => actions.setMeasureMode?.(!appState.measureMode),
       }
     );
 
@@ -323,8 +372,8 @@ export function initContextMenuController() {
         {
           label: appState.cyberCase.config.lidAngleDeg > 5 ? 'Close Case Lid (0°)' : 'Open Case Lid (95°)',
           onClick: () => {
-            const btnId = appState.cyberCase.config.lidAngleDeg > 5 ? 'btnCloseLid' : 'btnOpenLid';
-            document.getElementById(btnId).click();
+            const targetDeg = appState.cyberCase.config.lidAngleDeg > 5 ? 0 : 95;
+            actions.animateLidTo?.(targetDeg);
           },
         },
         { label: 'Switch Enclosure / Case...', onClick: () => actions.openCaseModal() }
@@ -336,18 +385,15 @@ export function initContextMenuController() {
     items.push(
       { label: 'Open Parts Storage...', onClick: () => actions.setAppView('shop') },
       'sep',
+      { label: 'Focus Build', shortcut: '.', onClick: () => actions.focusCameraOnSelection?.() },
       { label: 'Camera: Isometric', onClick: () => document.getElementById('btnCamIso').click() },
       { label: 'Camera: Top', onClick: () => document.getElementById('btnCamTop').click() },
       { label: 'Camera: Front', onClick: () => document.getElementById('btnCamFront').click() },
       { label: 'Camera: Side', onClick: () => document.getElementById('btnCamSide').click() },
       'sep',
       {
-        label: 'Inspect Case & Scene',
-        onClick: () => {
-          actions.selectPart(null);
-          actions.selectCable(null);
-          actions.switchRightTab('inspector-case');
-        },
+        label: 'Scene & Lighting Settings',
+        onClick: () => actions.switchRightTab('inspector-scene'),
       }
     );
 
@@ -355,7 +401,7 @@ export function initContextMenuController() {
   }
 
   window.addEventListener('pointerdown', (e) => {
-    if (!menuEl.classList.contains('hidden') && !menuEl.contains(e.target)) {
+    if (menuEl && !menuEl.classList.contains('hidden') && !menuEl.contains(e.target)) {
       hideContextMenu();
     }
   });
