@@ -317,7 +317,9 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
         Workbench Tools, and Camera & Fly Mode with conflict badges and per-key/
         full reset.
       - Updates & App Info: Configurable GitHub repo slug + Check Latest
-        Version button (GitHub Releases & Tags semver check) + one-click Install
+        Version button (prioritizes GitHub Releases via /releases/latest &
+        /releases, falling back to /tags only when no releases exist, preventing
+        orphan tags from overriding published releases) + one-click Install
         Update button (POST /api/update preserving ./breadbox_data/ and
         ./saves/) and live runtime info cards (App Version, Schema, Local
         Server/Port, Device Data Folder, Projects Folder, WebGL GPU Renderer,
@@ -638,13 +640,16 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     build/three.module.js, LICENSE, and used examples/jsm/ modules + relative
     dependencies into ./vendor/three/).
   - server.py: Local ThreadingHTTPServer (default port 8123 or configured port
-    in ./breadbox_data/server_config.json) with --open and --port CLI flags,
-    serving static files with Cache-Control: no-store and REST endpoints:
-    GET /api/system-user, GET/PUT /api/server-config, GET/PUT/POST/DELETE
-    /api/appdata/<key> (for ./breadbox_data/*.json with atomic writes),
-    GET/PUT/DELETE /api/saves (for ./saves/*.json), and POST /api/update
-    (pulls via git or GitHub zipball while preserving ./breadbox_data/ and
-    ./saves/).
+    in ./breadbox_data/server_config.json) with --open and --port CLI flags
+    (honoring BREADBOX_NO_OPEN=1), serving static files with Cache-Control:
+    no-store and REST endpoints: GET /api/system-user, GET/PUT
+    /api/server-config, GET/PUT/POST/DELETE /api/appdata/<key> (for
+    ./breadbox_data/*.json with atomic writes), GET/PUT/DELETE /api/saves (for
+    ./saves/*.json), and POST /api/update (fast-forwards git to exact tag when
+    origin matches repo and verifies HEAD advanced, or applies GitHub zipball
+    while preserving ./breadbox_data/ and ./saves/, plus automatically renaming
+    versioned BreadBox-<ver> folders & updating BreadBox.lnk shortcuts via a
+    Windows-safe detached helper when _server.bat holds a directory lock).
   - SETUP.bat: Windows launcher invoking _setup.ps1 with ExecutionPolicy Bypass
     and starting _server.bat when setup passes and the user chooses to launch.
   - _setup.ps1: Pure 7-bit ASCII PowerShell setup & environment checker (BOM-
@@ -904,8 +909,9 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     accent chips/custom hex picker, Coming Soon background dropdown, Quality
     Presets & live graphics sync, Session Restore toggles + Save/Clear Session,
     Autosave interval, Localhost Port (/api/server-config), interactive keybind
-    recorder with conflict detection, GitHub release/tag update checker &
-    one-click /api/update installer, runtime info cards, and Reset All Settings.
+    recorder with conflict detection, GitHub Releases-first update checker
+    (falling back to /tags only when no releases exist) & one-click /api/update
+    installer, runtime info cards, and Reset All Settings.
   - pinnedBar.js: Customizable Workbench Pinned Options Bar (#wbPinnedOptionsBar),
     empty by default, max 8 pinned items persisted on disk in
     ./breadbox_data/preferences.json, toggles via Inspector .pin-opt-btn buttons,
@@ -1052,7 +1058,7 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
 
 
 issues
- - when pressing check latest version in settings it says theres a version 0.9.2 available and then when i try to update to this weird mystery version (only currently on 0.0.2) it doesnt seam to update anything in the folder and just restarts the program.
+ - (none currently open)
 
 
 ideas/future things

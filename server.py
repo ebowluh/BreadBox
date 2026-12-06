@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import urllib.error
@@ -33,6 +34,15 @@ mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("application/javascript", ".mjs")
 mimetypes.add_type("text/css", ".css")
 mimetypes.add_type("application/json", ".json")
+
+
+def _set_root_dir(new_root: str):
+    global ROOT_DIR, SAVES_DIR, DATA_DIR, CONFIG_PATH, LEGACY_CONFIG_PATH
+    ROOT_DIR = new_root
+    SAVES_DIR = os.path.join(ROOT_DIR, "saves")
+    DATA_DIR = os.path.join(ROOT_DIR, "breadbox_data")
+    CONFIG_PATH = os.path.join(DATA_DIR, "server_config.json")
+    LEGACY_CONFIG_PATH = os.path.join(ROOT_DIR, "server_config.json")
 
 
 def atomic_write_json(path: str, payload):
@@ -123,6 +133,253 @@ def _parse_github_slug(remote_url: str) -> str:
     return match.group(1).lower() if match else ""
 
 
+def _extract_version_str(tag: str) -> str:
+    clean = re.sub(r"^[vV]", "", (tag or "").strip())
+    if re.match(r"^\d+(?:\.\d+)+", clean):
+        return clean
+    settings_js = os.path.join(ROOT_DIR, "src", "core", "settings.js")
+    try:
+        with open(settings_js, "r", encoding="utf-8") as f:
+            m = re.search(r"APP_VERSION\s*=\s*['\"]([^'\"]+)['\"]", f.read())
+        if m:
+            return re.sub(r"^[vV]", "", m.group(1).strip())
+    except Exception:
+        pass
+    return ""
+
+
+def _compute_renamed_root(target_version: str):
+    if not target_version:
+        return None
+    folder_name = os.path.basename(ROOT_DIR)
+    match = re.match(
+        r"^(breadbox[-_ ]+v?)(\d+(?:\.\d+)+(?:[-_.][A-Za-z0-9]+)*)$",
+        folder_name,
+        re.IGNORECASE,
+    )
+    if not match:
+        return None
+    new_folder_name = f"{match.group(1)}{target_version}"
+    if new_folder_name == folder_name:
+        return None
+    new_root = os.path.join(os.path.dirname(ROOT_DIR), new_folder_name)
+    if os.path.exists(new_root):
+        return None
+    return new_root
+
+
+def _update_windows_shortcuts(old_root: str, new_root: str):
+    if os.name != "nt":
+        return
+    ps_script = (
+        "$ErrorActionPreference='SilentlyContinue'; "
+        "$old=$env:BB_OLD_ROOT.TrimEnd('\\'); "
+        "$new=$env:BB_NEW_ROOT.TrimEnd('\\'); "
+        "$ws=New-Object -ComObject WScript.Shell; "
+        "$desk=[Environment]::GetFolderPath('Desktop'); "
+        "$cands=@((Join-Path $new 'BreadBox.lnk')); "
+        "if($desk){$cands+=(Join-Path $desk 'BreadBox.lnk')}; "
+        "foreach($lnk in $cands){ "
+        "  if(Test-Path -LiteralPath $lnk){ "
+        "    $sc=$ws.CreateShortcut($lnk); "
+        "    if($sc.TargetPath -like \"$old*\" -or $sc.WorkingDirectory -like \"$old*\"){ "
+        "      $sc.TargetPath=Join-Path $new '_server.bat'; "
+        "      $sc.WorkingDirectory=$new; "
+        "      $ico=Join-Path $new 'img\\logo.ico'; "
+        "      if(Test-Path -LiteralPath $ico){$sc.IconLocation=\"$ico,0\"}; "
+        "      $sc.Save(); "
+        "    } "
+        "  } "
+        "}"
+    )
+    env = os.environ.copy()
+    env["BB_OLD_ROOT"] = old_root
+    env["BB_NEW_ROOT"] = new_root
+    try:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_script],
+            cwd=os.path.dirname(new_root),
+            env=env,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000),
+            timeout=10,
+        )
+    except Exception:
+        pass
+
+
+def _try_rename_root_folder(tag: str):
+    target_version = _extract_version_str(tag)
+    new_root = _compute_renamed_root(target_version)
+    if not new_root:
+        return None, None
+
+    old_root = ROOT_DIR
+    parent_dir = os.path.dirname(old_root)
+    try:
+        os.chdir(parent_dir)
+        os.rename(old_root, new_root)
+        _set_root_dir(new_root)
+        _update_windows_shortcuts(old_root, new_root)
+        return new_root, None
+    except PermissionError:
+        try:
+            os.chdir(old_root)
+        except Exception:
+            pass
+        if os.name == "nt":
+            return None, (old_root, new_root, ACTIVE_PORT)
+        return None, None
+    except Exception:
+        try:
+            os.chdir(old_root)
+        except Exception:
+            pass
+        return None, None
+
+
+def _schedule_windows_rename_and_restart(old_root: str, new_root: str, active_port: int):
+    if os.name != "nt":
+        return
+    helper_path = os.path.join(
+        tempfile.gettempdir(), f"breadbox_rename_helper_{os.getpid()}.py"
+    )
+    helper_code = f"""import ctypes
+import os
+import subprocess
+import sys
+import time
+from ctypes import wintypes
+
+OLD_ROOT = {json.dumps(old_root)}
+NEW_ROOT = {json.dumps(new_root)}
+OLD_PID = {os.getpid()}
+PARENT_PID = {os.getppid()}
+ACTIVE_PORT = {int(active_port)}
+PY_EXE = {json.dumps(sys.executable)}
+
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+def is_cmd_process(pid):
+    if not pid or pid <= 4:
+        return False
+    h = kernel32.OpenProcess(0x1000, False, int(pid))
+    if not h:
+        return False
+    try:
+        buf = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(len(buf))
+        if kernel32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+            return os.path.basename(buf.value).lower() == "cmd.exe"
+    finally:
+        kernel32.CloseHandle(h)
+    return False
+
+def terminate_pid(pid):
+    if not pid or pid <= 4:
+        return
+    h = kernel32.OpenProcess(0x0001 | 0x100000, False, int(pid))
+    if not h:
+        return
+    try:
+        kernel32.TerminateProcess(h, 0)
+        kernel32.WaitForSingleObject(h, 2500)
+    finally:
+        kernel32.CloseHandle(h)
+
+time.sleep(0.22)
+terminate_pid(OLD_PID)
+
+renamed = False
+for _ in range(4):
+    try:
+        os.rename(OLD_ROOT, NEW_ROOT)
+        renamed = True
+        break
+    except Exception:
+        time.sleep(0.08)
+
+if not renamed and is_cmd_process(PARENT_PID):
+    terminate_pid(PARENT_PID)
+    for _ in range(20):
+        try:
+            os.rename(OLD_ROOT, NEW_ROOT)
+            renamed = True
+            break
+        except Exception:
+            time.sleep(0.08)
+
+target_dir = NEW_ROOT if os.path.isdir(NEW_ROOT) else OLD_ROOT
+
+env = os.environ.copy()
+env["BREADBOX_NO_OPEN"] = "1"
+cmd_line = f'title BreadBox Studio Server && cd /d "{{target_dir}}" && "{{PY_EXE}}" server.py --port {{ACTIVE_PORT}} & pause'
+try:
+    subprocess.Popen(
+        ["cmd.exe", "/d", "/c", cmd_line],
+        cwd=target_dir,
+        env=env,
+        creationflags=0x00000010,
+    )
+except Exception:
+    pass
+
+if renamed:
+    ps_script = (
+        "$ErrorActionPreference='SilentlyContinue'; "
+        "$old=$env:BB_OLD_ROOT.TrimEnd('\\\\'); "
+        "$new=$env:BB_NEW_ROOT.TrimEnd('\\\\'); "
+        "$ws=New-Object -ComObject WScript.Shell; "
+        "$desk=[Environment]::GetFolderPath('Desktop'); "
+        "$cands=@((Join-Path $new 'BreadBox.lnk')); "
+        "if($desk){{$cands+=(Join-Path $desk 'BreadBox.lnk')}}; "
+        "foreach($lnk in $cands){{ "
+        "  if(Test-Path -LiteralPath $lnk){{ "
+        "    $sc=$ws.CreateShortcut($lnk); "
+        "    if($sc.TargetPath -like \\"$old*\\" -or $sc.WorkingDirectory -like \\"$old*\\"){{ "
+        "      $sc.TargetPath=Join-Path $new '_server.bat'; "
+        "      $sc.WorkingDirectory=$new; "
+        "      $ico=Join-Path $new 'img\\\\logo.ico'; "
+        "      if(Test-Path -LiteralPath $ico){{$sc.IconLocation=\\"$ico,0\\"}}; "
+        "      $sc.Save(); "
+        "    }} "
+        "  }} "
+        "}}"
+    )
+    sc_env = os.environ.copy()
+    sc_env["BB_OLD_ROOT"] = OLD_ROOT
+    sc_env["BB_NEW_ROOT"] = NEW_ROOT
+    try:
+        subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_script],
+            cwd=os.path.dirname(NEW_ROOT),
+            env=sc_env,
+            creationflags=0x08000000,
+            timeout=10,
+        )
+    except Exception:
+        pass
+
+try:
+    os.remove(__file__)
+except Exception:
+    pass
+"""
+    with open(helper_path, "w", encoding="utf-8") as f:
+        f.write(helper_code)
+
+    flags = (
+        getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+        | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+        | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+    )
+    subprocess.Popen(
+        [sys.executable, helper_path],
+        cwd=os.path.dirname(old_root),
+        creationflags=flags,
+        close_fds=True,
+    )
+
+
 def perform_update(repo: str, tag: str = ""):
     repo = str(repo or "").strip()
     tag = str(tag or "").strip()
@@ -197,7 +454,8 @@ def perform_update(repo: str, tag: str = ""):
         if after_head == before_head:
             raise RuntimeError("Repository is already up to date. No files were changed.")
 
-        return {
+        renamed_to, deferred = _try_rename_root_folder(tag)
+        result = {
             "ok": True,
             "updated": True,
             "method": "git",
@@ -206,6 +464,11 @@ def perform_update(repo: str, tag: str = ""):
             "afterCommit": after_head[:7],
             "detail": f"Updated {before_head[:7]} -> {after_head[:7]}.",
         }
+        if renamed_to:
+            result["renamedFolder"] = os.path.basename(renamed_to)
+        if deferred:
+            result["_deferredRename"] = deferred
+        return result
 
     zip_url = (
         f"https://api.github.com/repos/{repo}/zipball/{tag}"
@@ -263,13 +526,19 @@ def perform_update(repo: str, tag: str = ""):
         if copied == 0:
             raise RuntimeError("Update archive contained no files.")
 
-        return {
+        renamed_to, deferred = _try_rename_root_folder(tag)
+        result = {
             "ok": True,
             "updated": True,
             "method": "zip",
             "updatedTo": tag or "latest",
             "filesUpdated": copied,
         }
+        if renamed_to:
+            result["renamedFolder"] = os.path.basename(renamed_to)
+        if deferred:
+            result["_deferredRename"] = deferred
+        return result
 
 
 class CyberdeckHandler(SimpleHTTPRequestHandler):
@@ -409,7 +678,14 @@ class CyberdeckHandler(SimpleHTTPRequestHandler):
             try:
                 parsed = json.loads(raw.decode("utf-8"))
                 result = perform_update(parsed.get("repo", ""), parsed.get("tag", ""))
+                deferred_rename = result.pop("_deferredRename", None)
                 self._send_json(200, result)
+                try:
+                    self.wfile.flush()
+                except Exception:
+                    pass
+                if deferred_rename:
+                    _schedule_windows_rename_and_restart(*deferred_rename)
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
             except RuntimeError as exc:
@@ -515,7 +791,7 @@ if __name__ == "__main__":
     print(f"Project saves folder: {SAVES_DIR}")
     server = ThreadingHTTPServer(("127.0.0.1", ACTIVE_PORT), CyberdeckHandler)
 
-    if args.open:
+    if args.open and os.environ.get("BREADBOX_NO_OPEN") != "1":
         threading.Timer(0.35, lambda: webbrowser.open(url)).start()
 
     try:

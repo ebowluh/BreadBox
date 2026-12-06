@@ -1,7 +1,7 @@
 // src/core/settings.js
 import { getCachedAppData, scheduleAppDataWrite, writeAppDataImmediate } from './appData.js';
 
-export const APP_VERSION = '0.0.4';
+export const APP_VERSION = '0.0.5';
 export const APP_SCHEMA_VERSION = 9;
 export const DEFAULT_UPDATE_REPO = 'ebowluh/BreadBox';
 
