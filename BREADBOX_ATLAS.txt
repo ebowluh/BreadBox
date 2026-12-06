@@ -6,11 +6,11 @@ BREADBOX — CODEBASE ATLAS & AI HANDOFF GUIDE
 Notes from creator/ebowluh (leave this here)
  - NEVER give a simplified or shortened/condensed version of this file back when updating it. This is THE MOST important file in the folder and it MUST be kept intact and functional for its use in the future and now.
 
-
 App: BreadBox — 3D Cyberdeck Hardware, Circuitry & Enclosure Planner
 Stack: Vanilla JS (ES Modules, no build step + synchronous view templates),
-Three.js (r170 via importmap), modular CSS (styles/*.css), local Python
-HTTP/disk-persistence server (server.py + LAUNCH.bat).
+Three.js (r170 vendored locally in ./vendor/three/ via importmap), modular CSS
+(styles/*.css), local Python HTTP/disk-persistence server (server.py +
+_server.bat + SETUP.bat + _setup.ps1).
 
 1.  AI OPERATING PROTOCOL (READ FIRST)
 
@@ -62,9 +62,10 @@ Planned / Future Directions (do not break existing hooks for these):
   - Additional Home Background Styles: Blueprint Dots, PCB Traces, Isometric
     Grid, and Clean Solid are reserved as "(Coming Soon)" options in Settings
     alongside the active Cross Field (+).
-  - Self-Contained Distribution: Eventually vendor Three.js locally instead of
-    relying on CDN, and unify filename casing (e.g., homeCrossBG.js vs
-    homeCrossBg.js) for Linux/macOS/GitHub Pages.
+  - Self-Contained Distribution: Three.js r170 and all fonts are vendored
+    locally in ./vendor/three/ and ./fonts/ for 100% offline execution; next
+    step is unifying filename casing (e.g., homeCrossBG.js vs homeCrossBg.js)
+    for Linux/macOS/GitHub Pages.
 
 3.  UI, DESIGN TOKENS & ANTI-SLOP STANDARDS (NO-SLOP-UI — STRICT)
 
@@ -76,13 +77,14 @@ and welcoming on the landing page and crisp/utilitarian in Parts Storage, the
 Modular Stylesheets & Cascade Order (loaded directly in index.html; style.css
 also serves as an @import barrel):
 
-  1. styles/base.css: @font-face for local Batangas bold + titleConveyorRight +
-     topbarAreaBlink keyframes, reset, :root tokens (incl. customizable --accent,
-     --accent-rgb, --accent-soft, --accent-border), keyframes, Windows 11-style
-     auto-hide #topbar (.is-topbar-open / .is-boot-intro), .topbar-hover-hint
-     44px Home indicator, animated .brand-title-clip (.brand-title BreadBox
-     Agbalumo + Batangas animated wordmark), borderless .topbar-welcome-pill &
-     shared topbar/subbar controls (.project-title-input, .topbar-case-btn,
+  1. styles/base.css: @font-face for local fonts (Batangas bold, Agbalumo
+     regular, Fira Code variable) + titleConveyorRight + topbarAreaBlink
+     keyframes, reset, :root tokens (incl. customizable --accent, --accent-rgb,
+     --accent-soft, --accent-border), keyframes, Windows 11-style auto-hide
+     #topbar (.is-topbar-open / .is-boot-intro), .topbar-hover-hint 44px Home
+     indicator, animated .brand-title-clip (.brand-title BreadBox Agbalumo +
+     Batangas animated wordmark), borderless .topbar-welcome-pill & shared
+     topbar/subbar controls (.project-title-input, .topbar-case-btn,
      .autosave-badge), full-height #viewStage & #view-shop / #view-workbench /
      #view-settings, shared .panel/.btn*/.part-tag/.toggle-row primitives, and
      both @media (prefers-reduced-motion: reduce) and body.is-reduced-motion
@@ -210,38 +212,39 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
     FAQ items, boot stage, and the showcase frame down to a 30% minimum
     visibility floor (auto-pauses when #view-home is inactive and honors
     isReducedMotionActive()). Foreground features a dual-font HTML/CSS hero
-    wordmark (<h1 class="landing-title">BreadBox</h1>: "Bread" in Google Font
-    Agbalumo weight 400 + "Box" in local @font-face Batangas weight 700 from
-    fonts/batangas-bold.otf, styled with a seamless slow right-moving conveyor-
-    belt gradient animation paused under reduced motion), spaced darker grey
-    tagline ("[   Open Source  ⋅  Free  ⋅  Refined   ]", #53514b, tucked close
-    under the title), concise overview, two primary buttons to Open Workbench
-    and Browse Parts Storage, vertically centered left/right side swipe arrow
-    cues (#btnHomeSwipeShop -> Parts Storage, #btnHomeSwipeWorkbench ->
-    Workbench) with labels positioned on the inside of each chevron and
-    proximity-based fade-in (~115px cursor radius, shared with the fixed
-    bottom-center #btnHomeScrollGuide chevron, which smoothly flips 180deg
-    upward and switches its label from "Guide & FAQ" to "Back" when scrolled
-    past 180px or clicked to jump to the Guide), an interactive centered Live
-    3D Workbench Preview Frame #homeShowcaseFrame (.showcase-frame, 930×450px
-    default viewport size centered vertically between the hero header and the
-    bottom of the hero, with tethered magnetic drag-pull on .showcase-chrome
-    that springs back on release, no right-side Properties panel, interactive
-    red close button #btnHomeShowcaseClose triggering a cycling easter-egg
-    notification, and #homePreviewLoader spinner overlay while ./home.json
-    loads) that builds the full 3D case/parts/cables/environment/lighting scene
-    inside #homePreviewCanvasHost at user-configured renderScale/shadow
-    quality with demand-driven idle rendering, synchronous resize repainting
-    (zero black blink on outliner retract), and a higher/closer orbit-only
-    camera (enablePan = false), supports 3D click-to-select and Outliner
-    selection with a translucent yellow glow + anti-aliased multi-ring yellow
-    silhouette outline shader, hides the left Outliner panel
-    (#homeShowcaseSidebar) by default with a clickable pull-out tab
-    (#btnToggleHomeOutliner) on the left edge of the viewport that animatedly
-    pops the Outliner open/closed while expanding #homeShowcaseFrame (930px <->
-    1150px centered inside 1220px .landing-shell) without shrinking the 3D
-    viewport, and below-the-fold Guide, Shortcuts & FAQ (992px centered) with
-    evenly aligned columns and smooth <details> accordions.
+    wordmark (<h1 class="landing-title">BreadBox</h1>: "Bread" in local
+    @font-face Agbalumo weight 400 from fonts/Agbalumo-Regular.ttf + "Box" in
+    local @font-face Batangas weight 700 from fonts/batangas-bold.otf, styled
+    with a seamless slow right-moving conveyor-belt gradient animation paused
+    under reduced motion), spaced darker grey tagline ("[   Open Source  ⋅
+    Free  ⋅  Refined   ]", #53514b, tucked close under the title), concise
+    overview, two primary buttons to Open Workbench and Browse Parts Storage,
+    vertically centered left/right side swipe arrow cues (#btnHomeSwipeShop ->
+    Parts Storage, #btnHomeSwipeWorkbench -> Workbench) with labels positioned
+    on the inside of each chevron and proximity-based fade-in (~115px cursor
+    radius, shared with the fixed bottom-center #btnHomeScrollGuide chevron,
+    which smoothly flips 180deg upward and switches its label from "Guide &
+    FAQ" to "Back" when scrolled past 180px or clicked to jump to the Guide),
+    an interactive centered Live 3D Workbench Preview Frame #homeShowcaseFrame
+    (.showcase-frame, 930×450px default viewport size centered vertically
+    between the hero header and the bottom of the hero, with tethered magnetic
+    drag-pull on .showcase-chrome that springs back on release, no right-side
+    Properties panel, interactive red close button #btnHomeShowcaseClose
+    triggering a cycling easter-egg notification, and #homePreviewLoader
+    spinner overlay while ./home.json loads) that builds the full 3D
+    case/parts/cables/environment/lighting scene inside #homePreviewCanvasHost
+    at user-configured renderScale/shadow quality with demand-driven idle
+    rendering, synchronous resize repainting (zero black blink on outliner
+    retract), and a higher/closer orbit-only camera (enablePan = false),
+    supports 3D click-to-select and Outliner selection with a translucent yellow
+    glow + anti-aliased multi-ring yellow silhouette outline shader, hides the
+    left Outliner panel (#homeShowcaseSidebar) by default with a clickable
+    pull-out tab (#btnToggleHomeOutliner) on the left edge of the viewport
+    that animatedly pops the Outliner open/closed while expanding
+    #homeShowcaseFrame (930px <-> 1150px centered inside 1220px .landing-shell)
+    without shrinking the 3D viewport, and below-the-fold Guide, Shortcuts &
+    FAQ (992px centered) with evenly aligned columns and smooth <details>
+    accordions.
   - Parts Storage (#view-shop): CAD-aligned browser featuring a 44px
     .storage-subbar (search, quick filters All/In Tray/Breadboard/Mountable/
     USB / Power, and sort selector), left Storage Bins sidebar (including a
@@ -309,7 +312,7 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
         Restore Open Panels & Filters, Save Session Now / Clear Session buttons,
         Project Auto-Save Interval (1.8s–60s or Off), and Localhost Server Port
         (persisted to ./breadbox_data/server_config.json for server.py &
-        LAUNCH.bat).
+        _server.bat).
       - Shortcuts & Custom Keybindings: Interactive key recorder across General,
         Workbench Tools, and Camera & Fly Mode with conflict badges and per-key/
         full reset.
@@ -362,7 +365,7 @@ Hard Visual & Layout Bans:
             projectFilename, full workbench build, camera position/target/mode/
             flySpeed, selection, dock/tab/splitter/wire/gizmo/measure/shop/home
             UI state)
-          - server_config.json: configured TCP port for server.py & LAUNCH.bat
+          - server_config.json: configured TCP port for server.py & _server.bat
       - src/main.js wraps startup in async boot(), awaits loadAllAppData(),
         hydrates settings, initializes scene and all controllers, then calls
         restoreSessionOnStartup() so refreshing or reopening brings the user
@@ -428,8 +431,9 @@ Hard Visual & Layout Bans:
       - Moving parts/lids/waypoints MUST set appState.cablesDirty = true.
   - Runtime & Browser Constraints:
       - No bundler; ES modules require HTTP(S) (file:// fails browser CORS).
-      - Three.js 0.170.0 loads from cdn.jsdelivr.net via importmap (needs
-        internet unless cached/vendored).
+      - Three.js 0.170.0 loads locally from ./vendor/three/ via importmap
+        (100% offline with zero CDN or Google Font requests once
+        ./vendor/three/ is populated via SETUP.bat / vendor_three.py).
       - server.py uses Python 3 stdlib only (default port 8123 or configured
         port in ./breadbox_data/server_config.json, zero pip deps).
       - showDirectoryPicker folder mode in saveManager.js is Chromium-only
@@ -601,20 +605,25 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
   - Global CSS tokens, topbar auto-hide/hint/brand/animation, workbench pinned
     bar, settings page, or overlays/modals styling: -> styles/base.css,
     styles/workbench.css, styles/overlays.css, styles/settings.css
-  - Save/load JSON schema, auto-ID filenames, Excavate, Undo/Redo, or Python
-    local server: -> src/core/persistence.js, src/core/saveManager.js,
-    src/core/history.js, server.py, LAUNCH.bat
+  - Save/load JSON schema, auto-ID filenames, Excavate, Undo/Redo, offline
+    vendoring, setup checker, or Python local server: ->
+    src/core/persistence.js, src/core/saveManager.js, src/core/history.js,
+    server.py, _server.bat, SETUP.bat, _setup.ps1, vendor_three.py
 
 9.  COMPLETE FILE & FOLDER INVENTORY
 
 [ROOT /]
 
-  - index.html: Lightweight HTML shell loading styles/*.css, Google Fonts
-    (Agbalumo + Chakra Petch + Fira Code), Three.js r170 importmap, #topbar
-    (starting with .is-home.is-boot-intro), 7 synchronous view scripts in
-    src/views/*.js, and ES module entrypoint src/main.js.
+  - index.html: Lightweight HTML shell loading styles/*.css, local @font-face
+    fonts via styles/base.css (zero Google Fonts network requests), local
+    Three.js r170 importmap (./vendor/three/), #topbar (starting with
+    .is-home.is-boot-intro), 7 synchronous view scripts in src/views/*.js, and
+    ES module entrypoint src/main.js.
   - style.css: Lightweight @import barrel referencing styles/*.css.
   - BREADBOX_ATLAS.txt: This codebase atlas & AI handoff guide.
+  - banner.txt (optional in root or img/): Braille ASCII art of BreadBox read
+    by _setup.ps1 (strips U+2804 dotted background and animates 11s
+    titleConveyorRight gradient).
   - home.json (optional user-supplied in root): Cyberdeck save file rendered
     live in 3D inside the Home showcase preview.
   - logo.png (optional user-supplied): Automatically loaded in the topbar brand
@@ -623,6 +632,11 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     runtime/promise errors, console.error/warn, failed fetch requests, and scans
     ES module imports for missing files or SyntaxErrors. Sets
     window.__cyberDebug.
+  - vendor_three.py: Stdlib Python helper supporting --check (verifies all
+    required local files exist in ./vendor/three/) and download mode (scans
+    src/ for all three/addons/ imports and downloads Three.js r170
+    build/three.module.js, LICENSE, and used examples/jsm/ modules + relative
+    dependencies into ./vendor/three/).
   - server.py: Local ThreadingHTTPServer (default port 8123 or configured port
     in ./breadbox_data/server_config.json) with --open and --port CLI flags,
     serving static files with Cache-Control: no-store and REST endpoints:
@@ -631,8 +645,19 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     GET/PUT/DELETE /api/saves (for ./saves/*.json), and POST /api/update
     (pulls via git or GitHub zipball while preserving ./breadbox_data/ and
     ./saves/).
-  - LAUNCH.bat: Windows launcher running `server.py --open` so whichever port
-    is configured in ./breadbox_data/server_config.json opens automatically.
+  - SETUP.bat: Windows launcher invoking _setup.ps1 with ExecutionPolicy Bypass
+    and starting _server.bat when setup passes and the user chooses to launch.
+  - _setup.ps1: Pure 7-bit ASCII PowerShell setup & environment checker (BOM-
+    safe in PS 5.1+) with a live 11s titleConveyorRight animated Braille banner
+    (reads banner.txt, strips U+2804, auto-fits to terminal width, reads active
+    accent from settings.json), 5-step readiness checks using in-process
+    [PowerShell]::Create() runspaces (Python 3.8+ via winget if absent, core
+    files/folders, local fonts & img/logo.ico, local Three.js r170 via
+    vendor_three.py, stdlib/port check), BreadBox.lnk shortcut creation in root
+    + optional Desktop shortcut, and animated launch prompt.
+  - _server.bat: Internal Windows server launcher (renamed from LAUNCH.bat)
+    resolving Python 3.8+ and running `server.py --open` so whichever port is
+    configured in ./breadbox_data/server_config.json opens automatically.
   - .gitignore: Excludes ./breadbox_data/, saves/_autosave.json, and
     Python/OS/editor files from Git tracking.
   - PUSH_TO_GITHUB.bat: One-click Windows script that auto-bumps patch
@@ -640,11 +665,30 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     patch notes, commits with a versioned timestamp, tags, pushes commits &
     tags, and publishes a GitHub Release.
 
+[img/]
+
+  - logo.ico: Windows icon used by _setup.ps1 when generating BreadBox.lnk
+    shortcuts in the root folder and on the user's Desktop.
+
+[vendor/three/] (populated via vendor_three.py / SETUP.bat)
+
+  - LICENSE: Three.js MIT license.
+  - build/three.module.js: Local Three.js r170 core ES module bundle.
+  - examples/jsm/...: Local Three.js r170 addons used by BreadBox
+    (OrbitControls.js, TransformControls.js, RoomEnvironment.js, plus any
+    discovered transitive dependencies).
+
 [fonts/]
 
+  - Agbalumo-Regular.ttf: Local TrueType font registered as @font-face
+    'Agbalumo' (weight 400) in styles/base.css for the "Bread" half of the
+    BreadBox topbar and Home wordmarks.
   - batangas-bold.otf: Local OpenType font registered as @font-face 'Batangas'
     (weight 700) in styles/base.css for the "Box" half of the BreadBox topbar
     and Home wordmarks.
+  - FiraCode-VariableFont_wght.ttf: Local variable TrueType font registered as
+    @font-face 'Fira Code' (weights 300–700) in styles/base.css for the startup
+    boot prompt.
 
 [breadbox_data/] (auto-created by server.py in root alongside index.html)
 
@@ -657,16 +701,17 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
 
 [styles/]
 
-  - base.css: @font-face for Batangas, titleConveyorRight & topbarAreaBlink
-    keyframes, CSS reset, :root warm dark tokens & non-blue pastels + --accent
-    tokens, keyframes, Windows 11-style auto-hide #topbar (1fr auto 1fr centered
-    grid, 2px top-edge peek, 0.42s .is-topbar-open slide-down, .is-boot-intro
-    hidden state), .topbar-hover-hint 44px dim blink overlay, animated
-    .brand-title-clip, borderless .topbar-welcome-pill, shared
-    .project-title-input / .topbar-case-btn / .autosave-badge, full-height
-    #viewStage & swipe layout (.is-swiping-out / .is-swiping-in z-index
-    stacking), shared .panel/.btn*/.part-tag/.toggle-row/.control-row rules,
-    @media (prefers-reduced-motion: reduce) and body.is-reduced-motion rules.
+  - base.css: @font-face for Batangas, Agbalumo, and Fira Code,
+    titleConveyorRight & topbarAreaBlink keyframes, CSS reset, :root warm dark
+    tokens & non-blue pastels + --accent tokens, keyframes, Windows 11-style
+    auto-hide #topbar (1fr auto 1fr centered grid, 2px top-edge peek, 0.42s
+    .is-topbar-open slide-down, .is-boot-intro hidden state),
+    .topbar-hover-hint 44px dim blink overlay, animated .brand-title-clip,
+    borderless .topbar-welcome-pill, shared .project-title-input /
+    .topbar-case-btn / .autosave-badge, full-height #viewStage & swipe layout
+    (.is-swiping-out / .is-swiping-in z-index stacking), shared
+    .panel/.btn*/.part-tag/.toggle-row/.control-row rules, @media
+    (prefers-reduced-motion: reduce) and body.is-reduced-motion rules.
   - home.css: #view-home landing hero (.landing-title BreadBox Agbalumo +
     Batangas wordmark sharing titleConveyorRight gradient, spaced darker
     #53514b .landing-tagline, #view-home.is-swiping & .has-visited swipe fixes),
@@ -1001,3 +1046,32 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
   - keyboardTextures.js: Rii K06 keycap legends, touchpad, and bump map.
   - lcd5Textures.js: Kali Linux desktop screen + detailed LCD5 rear PCB.
   - pi4Textures.js: Pi 4B PCB silkscreen/traces/bump map, Broadcom SoC, and RAM.
+
+
+
+
+
+ideas/future things
+
+workshop
+ - add more parts (im in no rush to do this as we need to make the program good before we add more content)
+ - make the current parts that aren't crazy accurate very accurate and realistic (also, im in no rush to do this as we need to make the program good before we add more content)
+ - add more environments
+
+storage
+ - add search for the tray
+Workbench so you don't have to re-stage them for every build)
+ - remove the filter and sort controls
+ - add "Tray" as a bin on the left panel
+
+ - new custom builder page to build custom cases and generic custom parts with ports
+	- export files for 3D printing and laser cutting (STL / DXF / SVG)
+ - add the current time somewhere in the top bar always
+ - (DONE) move Three.js r170 from cdn.jsdelivr.net into a local ./vendor/ folder so _server.bat works completely offline with zero CDN dependency
+
+
+ai ideas (ai's ideas and ai's can add or remove from this. you can put things here for me the person to review later if you notice things and/or think things should be added)
+
+ - Unify ES module filename casing across disk & imports (e.g., homeCrossBG.js vs homeCrossBg.js) and add a startup/CLI import casing verification check so Linux, macOS, and GitHub Pages never hit 404s.
+ - Add 2D 1:1 mm SVG/DXF laser-cut template export for acrylic panes and case cutouts before full 3D STL export, since cutout rectangles are already stored in mm.
+ - Add 3D netlist highlighting when selecting a wire or breadboard pin so users can trace connected GND/5V/signal nets visually across the build.
