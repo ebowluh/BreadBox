@@ -1048,7 +1048,11 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
   - pi4Textures.js: Pi 4B PCB silkscreen/traces/bump map, Broadcom SoC, and RAM.
 
 
+-------------------------------------------------------------------------------------------------------------
 
+
+issues
+ - when pressing check latest version in settings it says theres a version 0.9.2 available and then when i try to update to this weird mystery version (only currently on 0.0.2) it doesnt seam to update anything in the folder and just restarts the program.
 
 
 ideas/future things

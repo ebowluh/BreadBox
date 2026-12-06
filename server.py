@@ -114,6 +114,15 @@ def _run_git(args):
     )
 
 
+def _parse_github_slug(remote_url: str) -> str:
+    match = re.search(
+        r"github\.com[:/]([^/]+/[^/.]+?)(?:\.git)?$",
+        (remote_url or "").strip(),
+        re.IGNORECASE,
+    )
+    return match.group(1).lower() if match else ""
+
+
 def perform_update(repo: str, tag: str = ""):
     repo = str(repo or "").strip()
     tag = str(tag or "").strip()
@@ -122,7 +131,13 @@ def perform_update(repo: str, tag: str = ""):
     if tag and not re.fullmatch(r"[A-Za-z0-9._-]+", tag):
         raise ValueError("Invalid version tag.")
 
+    use_git = False
     if os.path.isdir(os.path.join(ROOT_DIR, ".git")) and shutil.which("git"):
+        origin_res = _run_git(["remote", "get-url", "origin"])
+        if origin_res.returncode == 0 and _parse_github_slug(origin_res.stdout) == repo.lower():
+            use_git = True
+
+    if use_git:
         diff_wt = _run_git(["diff", "--quiet"])
         diff_idx = _run_git(["diff", "--cached", "--quiet"])
         if diff_wt.returncode != 0 or diff_idx.returncode != 0:
@@ -130,21 +145,66 @@ def perform_update(repo: str, tag: str = ""):
                 "Local tracked files have uncommitted changes. Commit or stash them before pulling an update."
             )
 
+        before_res = _run_git(["rev-parse", "HEAD"])
+        if before_res.returncode != 0:
+            raise RuntimeError(before_res.stderr.strip() or "Unable to resolve current git HEAD.")
+        before_head = before_res.stdout.strip()
+
         fetch = _run_git(["fetch", "--tags", "origin"])
         if fetch.returncode != 0:
             raise RuntimeError(fetch.stderr.strip() or fetch.stdout.strip() or "git fetch failed.")
 
-        pull = _run_git(["pull", "--ff-only"])
-        if pull.returncode != 0:
-            pull = _run_git(["pull", "--ff-only", "origin", "main"])
-        if pull.returncode != 0:
-            raise RuntimeError(pull.stderr.strip() or pull.stdout.strip() or "git pull failed.")
+        if tag:
+            tag_res = _run_git(["rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"])
+            if tag_res.returncode != 0:
+                raise RuntimeError(f"Tag '{tag}' was not found on origin ({repo}).")
+            target_commit = tag_res.stdout.strip()
+
+            if target_commit == before_head:
+                raise RuntimeError(
+                    f"Local files are already at {tag} ({before_head[:7]}). No files were changed."
+                )
+
+            is_ahead = _run_git(["merge-base", "--is-ancestor", before_head, target_commit])
+            if is_ahead.returncode == 0:
+                sym_res = _run_git(["symbolic-ref", "-q", "HEAD"])
+                if sym_res.returncode == 0:
+                    ff = _run_git(["merge", "--ff-only", target_commit])
+                else:
+                    ff = _run_git(["checkout", "--detach", target_commit])
+                if ff.returncode != 0:
+                    raise RuntimeError(
+                        ff.stderr.strip() or ff.stdout.strip() or f"Failed to update to {tag}."
+                    )
+            else:
+                is_behind = _run_git(["merge-base", "--is-ancestor", target_commit, before_head])
+                if is_behind.returncode == 0:
+                    raise RuntimeError(
+                        f"Local build ({before_head[:7]}) is already newer than {tag}. No update applied."
+                    )
+                raise RuntimeError(
+                    f"Tag '{tag}' is not on the current branch history ({before_head[:7]}); cannot fast-forward safely."
+                )
+        else:
+            pull = _run_git(["pull", "--ff-only"])
+            if pull.returncode != 0:
+                pull = _run_git(["pull", "--ff-only", "origin", "main"])
+            if pull.returncode != 0:
+                raise RuntimeError(pull.stderr.strip() or pull.stdout.strip() or "git pull failed.")
+
+        after_res = _run_git(["rev-parse", "HEAD"])
+        after_head = after_res.stdout.strip() if after_res.returncode == 0 else before_head
+        if after_head == before_head:
+            raise RuntimeError("Repository is already up to date. No files were changed.")
 
         return {
             "ok": True,
+            "updated": True,
             "method": "git",
-            "updatedTo": tag or "latest",
-            "detail": (pull.stdout or "").strip() or "Updated via git pull.",
+            "updatedTo": tag or after_head[:7],
+            "beforeCommit": before_head[:7],
+            "afterCommit": after_head[:7],
+            "detail": f"Updated {before_head[:7]} -> {after_head[:7]}.",
         }
 
     zip_url = (
@@ -200,8 +260,12 @@ def perform_update(repo: str, tag: str = ""):
                 shutil.copy2(os.path.join(cur_root, fname), os.path.join(dest_dir, fname))
                 copied += 1
 
+        if copied == 0:
+            raise RuntimeError("Update archive contained no files.")
+
         return {
             "ok": True,
+            "updated": True,
             "method": "zip",
             "updatedTo": tag or "latest",
             "filesUpdated": copied,

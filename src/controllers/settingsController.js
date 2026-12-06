@@ -307,7 +307,7 @@ export function initSettingsController() {
       }
       if (portStatusNote) {
         portStatusNote.innerHTML = serverConfigState.restartRequired
-          ? `Active port: <strong class="mono">${serverConfigState.activePort}</strong> · Configured port: <strong class="mono">${serverConfigState.configuredPort}</strong> (restart <code>server.py</code> / <code>LAUNCH.bat</code> to apply).`
+          ? `Active port: <strong class="mono">${serverConfigState.activePort}</strong> · Configured port: <strong class="mono">${serverConfigState.configuredPort}</strong> (restart <code>server.py</code> / <code>_server.bat</code> to apply).`
           : `Active &amp; configured port: <strong class="mono">${serverConfigState.activePort}</strong> (stored in <code>./breadbox_data/server_config.json</code>).`;
       }
     } catch {
@@ -322,13 +322,13 @@ export function initSettingsController() {
       }
       if (portStatusNote) {
         portStatusNote.textContent =
-          'Local Python server is offline. Run server.py or LAUNCH.bat to persist settings & session on disk.';
+          'Local Python server is offline. Run server.py or _server.bat to persist settings & session on disk.';
       }
     }
     if (dataFolderNote) {
       dataFolderNote.innerHTML = isAppDataOnline()
         ? `Continuously saved on disk at <code class="mono">${escapeHtml(getDataDirLabel())}</code> (zero browser cache).`
-        : 'Server offline — start <code>LAUNCH.bat</code> or <code>server.py</code> to save to <code>./breadbox_data/</code>.';
+        : 'Server offline — start <code>_server.bat</code> or <code>server.py</code> to save to <code>./breadbox_data/</code>.';
     }
     renderAppInfoCards();
   }
@@ -618,7 +618,7 @@ export function initSettingsController() {
       title: ok ? 'Session Saved' : 'Server Offline',
       message: ok
         ? 'Saved live build, camera, tray, and active page to ./breadbox_data/session.json.'
-        : 'Could not reach server.py. Run LAUNCH.bat to persist to ./breadbox_data/.',
+        : 'Could not reach server.py. Run _server.bat to persist to ./breadbox_data/.',
       duration: 3600,
     });
   });
@@ -678,7 +678,7 @@ export function initSettingsController() {
         tone: data.restartRequired ? 'sand' : 'sage',
         title: 'Server Port Saved',
         message: data.restartRequired
-          ? `Configured port ${port} in ./breadbox_data/server_config.json. Restart server.py / LAUNCH.bat to switch from port ${data.activePort}.`
+          ? `Configured port ${port} in ./breadbox_data/server_config.json. Restart server.py / _server.bat to switch from port ${data.activePort}.`
           : `Server is already running on port ${port}.`,
         duration: 6000,
       });
@@ -711,7 +711,7 @@ export function initSettingsController() {
 
   btnCheckUpdates?.addEventListener('click', async () => {
     const repo = (updateRepoInput?.value || getSettings().updateRepo || '').trim();
-    if (!repo || !repo.includes('/')) {
+    if (!repo || !/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(repo)) {
       actions.showNotification?.({
         id: 'update-bad-repo',
         tone: 'rose',
@@ -729,51 +729,71 @@ export function initSettingsController() {
     btnInstallUpdate?.classList.add('hidden');
     btnOpenRelease?.classList.add('hidden');
     if (updateStatusText) {
-      updateStatusText.innerHTML = `Checking <strong class="mono">${escapeHtml(repo)}</strong> for latest version...`;
+      updateStatusText.innerHTML = `Checking <strong class="mono">${escapeHtml(repo)}</strong> for latest release...`;
     }
 
     try {
-      let releaseTag = null;
+      let latestTag = null;
       let releaseUrl = `https://github.com/${repo}/releases`;
-      let highestTag = null;
+      let sourceKind = 'release';
       let apiErrorStatus = null;
 
-      const [relRes, tagRes] = await Promise.all([
-        fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-          headers: { Accept: 'application/vnd.github+json' },
-        }),
-        fetch(`https://api.github.com/repos/${repo}/tags?per_page=20`, {
-          headers: { Accept: 'application/vnd.github+json' },
-        }),
-      ]);
+      const relRes = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+        cache: 'no-store',
+        headers: { Accept: 'application/vnd.github+json' },
+      });
 
       if (relRes.ok) {
         const rel = await relRes.json();
-        releaseTag = rel.tag_name || rel.name || null;
+        latestTag = rel.tag_name || rel.name || null;
         if (rel.html_url) releaseUrl = rel.html_url;
-      } else if (relRes.status !== 404) {
-        apiErrorStatus = relRes.status;
-      }
-
-      if (tagRes.ok) {
-        const tags = await tagRes.json();
-        if (Array.isArray(tags)) {
-          for (const t of tags) {
-            const name = t?.name;
-            if (!name || !/^v?\d+(\.\d+)+/i.test(name)) continue;
-            if (!highestTag || compareSemver(name, highestTag) > 0) {
-              highestTag = name;
+      } else if (relRes.status === 404) {
+        // Repo has no "Latest" release yet — inspect published releases first, then tags fallback
+        const allRelRes = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=20`, {
+          cache: 'no-store',
+          headers: { Accept: 'application/vnd.github+json' },
+        });
+        if (allRelRes.ok) {
+          const releases = await allRelRes.json();
+          if (Array.isArray(releases)) {
+            for (const r of releases) {
+              if (!r || r.draft) continue;
+              const name = r.tag_name || r.name;
+              if (!name || !/^v?\d+(\.\d+)+/i.test(name)) continue;
+              if (!latestTag || compareSemver(name, latestTag) > 0) {
+                latestTag = name;
+                if (r.html_url) releaseUrl = r.html_url;
+              }
             }
           }
+        } else if (allRelRes.status !== 404) {
+          apiErrorStatus = allRelRes.status;
         }
-      } else if (tagRes.status !== 404 && !apiErrorStatus) {
-        apiErrorStatus = tagRes.status;
-      }
 
-      let latestTag = releaseTag;
-      if (highestTag && (!latestTag || compareSemver(highestTag, latestTag) > 0)) {
-        latestTag = highestTag;
-        releaseUrl = `https://github.com/${repo}/releases/tag/${encodeURIComponent(latestTag)}`;
+        if (!latestTag) {
+          const tagRes = await fetch(`https://api.github.com/repos/${repo}/tags?per_page=20`, {
+            cache: 'no-store',
+            headers: { Accept: 'application/vnd.github+json' },
+          });
+          if (tagRes.ok) {
+            const tags = await tagRes.json();
+            if (Array.isArray(tags)) {
+              for (const t of tags) {
+                const name = t?.name;
+                if (!name || !/^v?\d+(\.\d+)+/i.test(name)) continue;
+                if (!latestTag || compareSemver(name, latestTag) > 0) {
+                  latestTag = name;
+                  sourceKind = 'tag';
+                  releaseUrl = `https://github.com/${repo}/releases/tag/${encodeURIComponent(latestTag)}`;
+                }
+              }
+            }
+          } else if (tagRes.status !== 404 && !apiErrorStatus) {
+            apiErrorStatus = tagRes.status;
+          }
+        }
+      } else {
+        apiErrorStatus = relRes.status;
       }
 
       if (!latestTag && apiErrorStatus) {
@@ -786,10 +806,11 @@ export function initSettingsController() {
         }
       } else {
         const cmp = compareSemver(latestTag, APP_VERSION);
+        const srcLabel = sourceKind === 'tag' ? 'latest tag' : 'latest release';
         if (cmp > 0) {
           pendingUpdate = { repo, tag: latestTag, releaseUrl };
           if (updateStatusText) {
-            updateStatusText.innerHTML = `Update available: <strong class="mono" style="color:var(--pastel-sage)">${escapeHtml(latestTag)}</strong> (you are on <strong class="mono">v${escapeHtml(APP_VERSION)}</strong>).`;
+            updateStatusText.innerHTML = `Update available on <strong class="mono">${escapeHtml(repo)}</strong>: <strong class="mono" style="color:var(--pastel-sage)">${escapeHtml(latestTag)}</strong> (${srcLabel}; you are on <strong class="mono">v${escapeHtml(APP_VERSION)}</strong>).`;
           }
           if (btnInstallUpdate) {
             btnInstallUpdate.textContent = `Update to ${latestTag}`;
@@ -804,18 +825,18 @@ export function initSettingsController() {
             id: 'update-available',
             tone: 'sage',
             title: 'Update Available',
-            message: `BreadBox ${latestTag} is available (current: v${APP_VERSION}).`,
+            message: `BreadBox ${latestTag} is available on ${repo} (current: v${APP_VERSION}).`,
             duration: 6500,
           });
         } else {
           if (updateStatusText) {
-            updateStatusText.innerHTML = `You are up to date on <strong class="mono">v${escapeHtml(APP_VERSION)}</strong> (latest: <strong class="mono">${escapeHtml(latestTag)}</strong>).`;
+            updateStatusText.innerHTML = `You are up to date on <strong class="mono">v${escapeHtml(APP_VERSION)}</strong> (${srcLabel} on <strong class="mono">${escapeHtml(repo)}</strong>: <strong class="mono">${escapeHtml(latestTag)}</strong>).`;
           }
           actions.showNotification?.({
             id: 'update-current',
             tone: 'sage',
             title: 'Up to Date',
-            message: `BreadBox v${APP_VERSION} is the latest version.`,
+            message: `BreadBox v${APP_VERSION} is the latest version on ${repo}.`,
             duration: 3800,
           });
         }
@@ -865,6 +886,9 @@ export function initSettingsController() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (data.updated === false) {
+        throw new Error(data.detail || 'No newer files or commits were applied.');
+      }
 
       if (updateStatusText) {
         updateStatusText.innerHTML = `Updated to <strong class="mono" style="color:var(--pastel-sage)">${escapeHtml(tag)}</strong>. Reloading BreadBox...`;
