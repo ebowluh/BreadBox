@@ -2,6 +2,15 @@ export const BREADBOARD_TYPES = new Set(['breadboard400', 'breadboard830', 'brea
 export const MAX_BB_LIFT = 22.0;
 export const PITCH = 2.54;
 
+const PICO_FOOTPRINT_PINS = (() => {
+  const arr = [];
+  for (let i = 0; i < 20; i++) {
+    arr.push({ portId: `pin_t_${i}`, dx: i - 9.5, dz: -3.5 });
+    arr.push({ portId: `pin_b_${i}`, dx: i - 9.5, dz: 3.5 });
+  }
+  return arr;
+})();
+
 export const PLUG_RULES = {
   led: { mode: 'two_hole', minMm: 2.0, maxMm: 22.0, pinYOffset: 4.0, portIds: ['anode', 'cathode'], label: '5mm LED' },
   resistor: { mode: 'two_hole', minMm: 7.0, maxMm: 35.0, pinYOffset: 4.0, portIds: ['lead_a', 'lead_b'], label: '1/4W Resistor' },
@@ -36,6 +45,17 @@ export const PLUG_RULES = {
     })(),
   },
 
+  pico: {
+    mode: 'footprint',
+    pinYOffset: 3.7,
+    label: 'Raspberry Pi Pico',
+    allowRotSteps: [0, 2],
+    requiresTrenchStraddle: true,
+    halfStepX: true,
+    straddleMaxShift: 1,
+    pins: PICO_FOOTPRINT_PINS,
+  },
+
   picow: {
     mode: 'footprint',
     pinYOffset: 3.7,
@@ -44,14 +64,7 @@ export const PLUG_RULES = {
     requiresTrenchStraddle: true,
     halfStepX: true,
     straddleMaxShift: 1,
-    pins: (() => {
-      const arr = [];
-      for (let i = 0; i < 20; i++) {
-        arr.push({ portId: `pin_t_${i}`, dx: i - 9.5, dz: -3.5 });
-        arr.push({ portId: `pin_b_${i}`, dx: i - 9.5, dz: 3.5 });
-      }
-      return arr;
-    })(),
+    pins: PICO_FOOTPRINT_PINS,
   },
 
   nrf24: {

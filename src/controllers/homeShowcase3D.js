@@ -53,6 +53,7 @@ export function initHome3DShowcase() {
   }
 
   const initSettings = getSettings();
+  let lastColoredPins = Boolean(initSettings.coloredPins);
   const initW = canvasHost.clientWidth || 930;
   const initH = canvasHost.clientHeight || 450;
   const initDpr = computeEffectiveDpr(initW);
@@ -669,14 +670,28 @@ export function initHome3DShowcase() {
 
   function applyHomeShowcaseSettings() {
     const s = getSettings();
+    const curColoredPins = Boolean(s.coloredPins);
     renderer.shadowMap.enabled = Boolean(s.shadowsEnabled);
     renderer.shadowMap.type = s.shadowQuality === 'standard' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.shadowMap.needsUpdate = true;
 
     applyHomePreviewDisabledOverlay(!s.homePreviewEnabled);
     if (s.homePreviewEnabled && !hasLoadedHomeJson && !isLoadingHomeJson) {
+      lastColoredPins = curColoredPins;
       loadHomeJsonPreview();
     } else if (hasLoadedHomeJson && s.homePreviewEnabled) {
+      if (curColoredPins !== lastColoredPins) {
+        lastColoredPins = curColoredPins;
+        const prevSel = selectedPreviewPart;
+        if (prevSel) clearYellowHighlight(prevSel);
+        previewParts.forEach((part) => {
+          if (part.isCasePart) return;
+          part.rebuildVisual();
+          part.setPortsHighlightMode('idle');
+        });
+        if (prevSel) applyYellowHighlight(prevSel);
+      }
+
       const isDesk = loadedEnvSettings.envMode === 'desk';
       rig.dirLight.castShadow = Boolean(s.shadowsEnabled) && loadedEnvSettings.lightMode !== 'source' && isDesk;
       rig.sourceLight.castShadow = Boolean(s.shadowsEnabled);
@@ -685,6 +700,7 @@ export function initHome3DShowcase() {
         previewParts.map((p) => p.visualGroup),
         needShadows
       );
+      needsRender = true;
       resizeHomePreview(true);
     }
   }

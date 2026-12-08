@@ -191,7 +191,7 @@
               <div class="settings-section-head">
                 <div>
                   <h2>Workbench Graphics Quality</h2>
-                  <p>Tune 3D viewport sharpness, shadows, and Home preview rendering.</p>
+                  <p>Tune 3D viewport sharpness, shadows, hardware pin styling, and Home preview rendering.</p>
                 </div>
               </div>
 
@@ -261,6 +261,18 @@
                 <div class="settings-row-control">
                   <label class="toggle-row">
                     <input id="setHomePreviewEnabled" type="checkbox" />
+                  </label>
+                </div>
+              </div>
+
+              <div class="settings-row" data-search="colored pins silver gpio header signals realistic">
+                <div class="settings-row-meta">
+                  <div class="settings-row-title">Signal-Colored Header Pins</div>
+                  <div class="settings-row-desc">Color-code GPIO/header pins by electrical role (5V, 3.3V, GND, I2C, SPI) instead of realistic plated silver pins. Also available in Workbench Scene tab.</div>
+                </div>
+                <div class="settings-row-control">
+                  <label class="toggle-row">
+                    <input id="setColoredPins" type="checkbox" />
                   </label>
                 </div>
               </div>

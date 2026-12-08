@@ -523,6 +523,20 @@ export function initPartsController() {
     recordHistory();
   }
 
+  function rebuildAllPartVisuals() {
+    const selectedSet = new Set(appState.selectedParts);
+    const primary = appState.selectedPart;
+    placedParts.forEach((part) => {
+      if (part.isCasePart) return;
+      part.rebuildVisual();
+      if (selectedSet.has(part)) {
+        part.setSelected(true, part === primary);
+      }
+    });
+    actions.refreshPortVisuals?.();
+    actions.syncSceneShadows?.();
+  }
+
   function setGizmoMode(mode) {
     if (appState.selectedPart?.dims?.bbMount && mode === 'rotate') return;
     if (cableManager.selectedCableId && appState.cableGizmoTarget === 'waypoint' && mode === 'rotate') return;
@@ -542,6 +556,7 @@ export function initPartsController() {
     pasteCopiedPart,
     selectPart,
     deleteSelectedPart,
+    rebuildAllPartVisuals,
     setGizmoMode,
     beginMultiDrag,
     applyMultiDragDelta,

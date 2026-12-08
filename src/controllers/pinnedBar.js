@@ -1,6 +1,7 @@
 // src/controllers/pinnedBar.js
 import { appState } from '../core/state.js';
 import { getCachedAppData, scheduleAppDataWrite } from '../core/appData.js';
+import { getSettings, updateSettings } from '../core/settings.js';
 import { recordHistory } from '../core/history.js';
 import { isBreadboardPart } from './breadboardController.js';
 
@@ -474,6 +475,33 @@ export function initPinnedBar() {
         if (!btn) return;
         btn.classList.toggle('is-active', appState.gridVisible !== false);
         wrap.title = 'Toggle 10mm / 100mm Reference Grid';
+      },
+    },
+
+    scene_colored_pins: {
+      label: 'Header Pin Colors',
+      buildControl: (wrap) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pinned-btn';
+        btn.addEventListener('click', () => {
+          const nextColored = !Boolean(getSettings()?.coloredPins);
+          const next = updateSettings({ coloredPins: nextColored }, { immediate: true });
+          appState.settings = next;
+          actions.rebuildAllPartVisuals?.();
+          actions.applyHomeShowcaseSettings?.();
+          actions.refreshSettingsPage?.();
+          actions.syncSceneSettingsUi?.();
+        });
+        wrap.appendChild(btn);
+      },
+      syncControl: (wrap) => {
+        const btn = wrap.querySelector('.pinned-btn');
+        if (!btn) return;
+        const isColored = Boolean(getSettings()?.coloredPins);
+        btn.textContent = isColored ? 'Pins: Color' : 'Pins: Silver';
+        btn.classList.toggle('is-active', isColored);
+        wrap.title = 'Toggle Realistic Silver Pins / Signal-Colored Header Pins';
       },
     },
 

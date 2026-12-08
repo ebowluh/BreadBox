@@ -2,6 +2,7 @@
 import { appState } from '../core/state.js';
 import { recordHistory } from '../core/history.js';
 import { getCasePreset } from '../case/caseConfig.js';
+import { getSettings, updateSettings } from '../core/settings.js';
 
 export function initCaseSettingsPanel() {
   const { actions } = appState;
@@ -17,6 +18,7 @@ export function initCaseSettingsPanel() {
 
   // Global Scene & Grid controls
   const chkGrid = document.getElementById('chkGrid');
+  const chkColoredPins = document.getElementById('chkColoredPins');
 
   function updateReadout() {
     if (!appState.cyberCase) {
@@ -94,6 +96,7 @@ export function initCaseSettingsPanel() {
     document.getElementById('flyModeBanner')?.classList.toggle('hidden', !isFly);
 
     if (chkGrid) chkGrid.checked = showGrid;
+    if (chkColoredPins) chkColoredPins.checked = Boolean(getSettings()?.coloredPins);
 
     const envSel = document.getElementById('sceneEnvSelect');
     if (envSel) envSel.value = appState.envMode;
@@ -229,6 +232,15 @@ export function initCaseSettingsPanel() {
 
   chkGrid?.addEventListener('change', (e) => {
     actions.setGridVisible?.(e.target.checked);
+    syncSceneSettingsUi();
+  });
+
+  chkColoredPins?.addEventListener('change', (e) => {
+    const next = updateSettings({ coloredPins: e.target.checked }, { immediate: true });
+    appState.settings = next;
+    actions.rebuildAllPartVisuals?.();
+    actions.applyHomeShowcaseSettings?.();
+    actions.refreshSettingsPage?.();
     syncSceneSettingsUi();
   });
 

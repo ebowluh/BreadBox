@@ -1,7 +1,9 @@
 // START OF FILE src/parts/index.js
 import * as pi4 from './pi4.js';
+import * as pi5 from './pi5.js';
 import * as heatsink from './heatsink.js';
 import * as esp32 from './esp32.js';
+import * as pico from './pico.js';
 import * as picow from './picow.js';
 import * as cyd from './cyd.js';
 import * as lcd5 from './lcd5.js';
@@ -62,8 +64,10 @@ const ANTENNA_VARIANT_MODULES = [
 
 const PART_MODULES = [
   pi4,
+  pi5,
   heatsink,
   esp32,
+  pico,
   picow,
   cyd,
   lcd5,
@@ -122,6 +126,15 @@ const CATALOG_EXTRAS = {
     desc: 'Quad-core ARM single-board computer for Linux cyberdecks.',
     specs: { Power: '5V / 3A (USB-C)', Memory: '2 / 4 / 8 GB LPDDR4', Ports: '2× Micro-HDMI, 4× USB, GbE, GPIO', Mount: 'Base (M2.5)' },
   },
+  pi5: {
+    category: 'Compute',
+    mountKind: 'base',
+    mountBadge: 'Base (M2.5)',
+    mountable: false,
+    usbPower: true,
+    desc: 'BCM2712 quad-core Cortex-A76 SBC with RP1 I/O, PCIe 2.0 FFC, RTC, PWM fan, and USB-C PD.',
+    specs: { Power: '5V / 5A PD (USB-C)', Memory: '4 / 8 / 16 GB LPDDR4X', Ports: '2× Micro-HDMI, 4× USB, GbE, PCIe', Mount: 'Base (M2.5)' },
+  },
   heatsink: {
     category: 'Compute',
     mountKind: 'snap',
@@ -139,6 +152,16 @@ const CATALOG_EXTRAS = {
     usbPower: true,
     desc: 'NodeMCU ESP32-DEVKITV1 (30-pin HW-463). Straddles standard breadboards.',
     specs: { Power: '5V Micro-USB / VIN', CPU: 'Dual-Core LX6 @ 240MHz', Memory: '520KB SRAM + 4MB Flash', Radio: 'Wi-Fi 802.11n + BLE 4.2' },
+  },
+  pico: {
+    category: 'Compute',
+    mountKind: 'bb',
+    mountBadge: '2.54mm BB',
+    mountable: true,
+    breadboardReady: true,
+    usbPower: true,
+    desc: 'Raspberry Pi Pico (RP2040) with 40-pin header, castellated pads, BOOTSEL, and edge SWD debug.',
+    specs: { Power: '5V VBUS / 1.8–5.5V VSYS', CPU: 'Dual-Core Cortex-M0+ @ 133MHz', Memory: '264KB SRAM + 2MB Flash', IO: '26× GPIO, PIO, SPI, I2C, UART' },
   },
   picow: {
     category: 'Compute',

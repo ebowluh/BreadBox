@@ -595,6 +595,14 @@
               </label>
               ${pinBtn('scene_grid')}
             </div>
+
+            <div class="toggle-pin-row">
+              <label class="toggle-row">
+                <input id="chkColoredPins" type="checkbox" />
+                <span>Signal-Colored Header Pins</span>
+              </label>
+              ${pinBtn('scene_colored_pins')}
+            </div>
           </section>
 
           <section class="panel">

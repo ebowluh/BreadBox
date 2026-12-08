@@ -1,0 +1,119 @@
+{
+  "version": 9,
+  "projectName": "67762321-2026-12-07-22-26-14",
+  "updatedAt": "2026-12-08T05:02:00.905Z",
+  "hasCase": false,
+  "caseConfig": null,
+  "sceneSettings": {
+    "envMode": "desk",
+    "lightMode": "source",
+    "lightIntensity": 1,
+    "lightSourceTilt": 24,
+    "lightSourceAzimuth": 38,
+    "gridVisible": true
+  },
+  "trayItems": [
+    {
+      "type": "case_evergreen58"
+    },
+    {
+      "type": "pi4"
+    },
+    {
+      "type": "breadboard400"
+    },
+    {
+      "type": "lcd5"
+    },
+    {
+      "type": "battery"
+    }
+  ],
+  "parts": [
+    {
+      "id": "part_4",
+      "type": "picow",
+      "name": "Pi Pico W",
+      "mountTarget": "world",
+      "dims": {
+        "w": 51,
+        "d": 21,
+        "h": 11.5
+      },
+      "position": [
+        0,
+        0,
+        101
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_5",
+      "type": "pico",
+      "name": "Pi Pico",
+      "mountTarget": "world",
+      "dims": {
+        "w": 51,
+        "d": 21,
+        "h": 11.5
+      },
+      "position": [
+        0,
+        0,
+        71
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_6",
+      "type": "pi4",
+      "name": "Pi 4B",
+      "mountTarget": "world",
+      "dims": {
+        "w": 85,
+        "d": 56,
+        "h": 17
+      },
+      "position": [
+        0,
+        0,
+        150
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_7",
+      "type": "pi5",
+      "name": "Pi 5",
+      "mountTarget": "world",
+      "dims": {
+        "w": 85,
+        "d": 56,
+        "h": 17
+      },
+      "position": [
+        0,
+        0,
+        218
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "cables": []
+}

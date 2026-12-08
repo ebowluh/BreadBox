@@ -3,7 +3,9 @@ import { appState } from '../core/state.js';
 
 const ACTIVE_MODULE_TYPES = new Set([
   'pi4',
+  'pi5',
   'esp32',
+  'pico',
   'picow',
   'cyd',
   'oled',

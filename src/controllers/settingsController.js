@@ -56,6 +56,7 @@ export function initSettingsController() {
   const shadowsChk = document.getElementById('setShadowsEnabled');
   const shadowQualitySelect = document.getElementById('setShadowQuality');
   const homePreviewChk = document.getElementById('setHomePreviewEnabled');
+  const coloredPinsChk = document.getElementById('setColoredPins');
 
   const restoreSessionChk = document.getElementById('setRestoreSession');
   const startupPageModeSelect = document.getElementById('setStartupPageMode');
@@ -110,10 +111,14 @@ export function initSettingsController() {
     }, 1700);
   }
 
-  function applyPatch(patch, { graphics = false, background = false, immediate = false } = {}) {
+  function applyPatch(patch, { graphics = false, background = false, rebuildParts = false, immediate = false } = {}) {
     const next = updateSettings(patch, { immediate });
     appState.settings = next;
     flashSavedBadge();
+    if (rebuildParts) {
+      actions.rebuildAllPartVisuals?.();
+      actions.syncSceneSettingsUi?.();
+    }
     if (graphics) {
       actions.applyGraphicsSettings?.();
       actions.applyHomeShowcaseSettings?.();
@@ -395,6 +400,7 @@ export function initSettingsController() {
       shadowQualitySelect.disabled = !s.shadowsEnabled;
     }
     if (homePreviewChk) homePreviewChk.checked = s.homePreviewEnabled;
+    if (coloredPinsChk) coloredPinsChk.checked = Boolean(s.coloredPins);
 
     if (gfxSummaryEl) {
       const shadTxt = s.shadowsEnabled ? `${s.shadowQuality === 'standard' ? 'Standard' : 'Soft'} Shadows` : 'Shadows Off';
@@ -586,6 +592,13 @@ export function initSettingsController() {
     );
   });
 
+  coloredPinsChk?.addEventListener('change', (e) => {
+    applyPatch(
+      { coloredPins: e.target.checked },
+      { graphics: true, rebuildParts: true, immediate: true }
+    );
+  });
+
   restoreSessionChk?.addEventListener('change', (e) => {
     applyPatch({ restoreSession: e.target.checked }, { immediate: true });
     actions.scheduleSessionSave?.();
@@ -748,7 +761,6 @@ export function initSettingsController() {
         latestTag = rel.tag_name || rel.name || null;
         if (rel.html_url) releaseUrl = rel.html_url;
       } else if (relRes.status === 404) {
-        // Repo has no "Latest" release yet — inspect published releases first, then tags fallback
         const allRelRes = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=20`, {
           cache: 'no-store',
           headers: { Accept: 'application/vnd.github+json' },
@@ -935,6 +947,8 @@ export function initSettingsController() {
     const next = resetAllSettings();
     appState.settings = next;
     syncFormFromSettings();
+    actions.rebuildAllPartVisuals?.();
+    actions.syncSceneSettingsUi?.();
     actions.applyGraphicsSettings?.();
     actions.applyHomeShowcaseSettings?.();
     actions.refreshHomeBackgroundSettings?.();

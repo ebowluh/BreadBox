@@ -1,11 +1,36 @@
 import * as THREE from 'three';
-import { buildRoundedPlateWithHoles } from '../cutoutGeometry.js';
-import { addBox } from './helpers.js';
-import { getSignalPinColor, createPinMaterial } from './pinColors.js';
 import {
-  createPi4PcbTextures,
-  createSocTopTexture,
-  createRamTopTexture,
+  createChamferedBoxGeometry,
+  createGeoBucketStore,
+  pushGeoToBucket,
+  flushGeoBuckets,
+} from './helpers.js';
+import { getSignalPinColor } from './pinColors.js';
+import { getSharedPartMaterials } from './materials/pbrTextures.js';
+import {
+  addHollowUsbC,
+  addHollowMicroHdmi,
+  addHollowUsbAStack,
+  addHollowRj45Jack,
+  addAudioJack35,
+  addFpcRibbonSocket,
+  addMicroSdSlot,
+  addPinHeaderStrip,
+} from './connectors.js';
+import {
+  addMlccCap,
+  addSmdResistor,
+  addSot23Package,
+  addSmdDiode,
+  addShieldedInductor,
+  addCrystalCan,
+  addQfnPackage,
+  addSmdLed,
+} from './smdParts.js';
+import {
+  getPi4PcbMaps,
+  getPi4SocTopTexture,
+  getPi4RamTopTexture,
 } from './textures/pi4Textures.js';
 
 export const meta = {
@@ -59,120 +84,117 @@ const PI4_GPIO_PINS = [
   { pin: 40, name: 'GPIO21 (PCM_DOUT)', signal: 'GPIO', gpio: 21, voltage: 3.3, color: getSignalPinColor('GPIO') },
 ];
 
-function buildHollowUsbStack({
-  parent,
-  w,
-  h,
-  d,
-  x,
-  y,
-  z,
-  tongueColor,
-  steelMat,
-  darkMat,
-  goldMat,
-}) {
-  const grp = new THREE.Group();
-  grp.position.set(x, y, z);
+function makeRoundedBoardShape(w, d, cornerR, inset = 0) {
+  const bw = Math.max(2, w - inset * 2);
+  const bd = Math.max(2, d - inset * 2);
+  const hw = bw * 0.5;
+  const hd = bd * 0.5;
+  const r = Math.max(0.2, Math.min(cornerR - inset, hw * 0.45, hd * 0.45));
+  const shape = new THREE.Shape();
 
-  const wallT = 0.65;
-  const recess = 2.6;
-  const backW = w - recess;
+  shape.moveTo(-hw + r, -hd);
+  shape.lineTo(hw - r, -hd);
+  shape.quadraticCurveTo(hw, -hd, hw, -hd + r);
+  shape.lineTo(hw, hd - r);
+  shape.quadraticCurveTo(hw, hd, hw - r, hd);
+  shape.lineTo(-hw + r, hd);
+  shape.quadraticCurveTo(-hw, hd, -hw, hd - r);
+  shape.lineTo(-hw, -hd + r);
+  shape.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
+  return shape;
+}
 
-  const rear = new THREE.Mesh(new THREE.BoxGeometry(backW, h, d), steelMat);
-  rear.position.set(-recess / 2, 0, 0);
-  grp.add(rear);
+function buildDrilledPcbBodyGeometry(w, d, pcbH, cornerR, sx, sz) {
+  const bevel = 0.08;
+  const shape = makeRoundedBoardShape(w, d, cornerR, bevel);
+  const hw = w * 0.5;
+  const hd = d * 0.5;
 
-  const frontX = w / 2 - recess / 2;
-  const topWall = new THREE.Mesh(new THREE.BoxGeometry(recess, wallT, d), steelMat);
-  topWall.position.set(frontX, h / 2 - wallT / 2, 0);
-  const botWall = new THREE.Mesh(new THREE.BoxGeometry(recess, wallT, d), steelMat);
-  botWall.position.set(frontX, -h / 2 + wallT / 2, 0);
-  const midBar = new THREE.Mesh(new THREE.BoxGeometry(recess, wallT * 1.4, d), steelMat);
-  midBar.position.set(frontX, 0, 0);
-  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(recess, h, wallT), steelMat);
-  leftWall.position.set(frontX, 0, -d / 2 + wallT / 2);
-  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(recess, h, wallT), steelMat);
-  rightWall.position.set(frontX, 0, d / 2 - wallT / 2);
-  grp.add(topWall, botWall, midBar, leftWall, rightWall);
+  const toShapeX = (mm) => -hw + mm * sx;
+  const toShapeY = (mm) => hd - mm * sz;
 
-  const backInner = new THREE.Mesh(new THREE.BoxGeometry(0.4, h - wallT * 2, d - wallT * 2), darkMat);
-  backInner.position.set(w / 2 - recess + 0.2, 0, 0);
-  grp.add(backInner);
+  const holes = [
+    [3.5, 3.5, 1.375],
+    [61.5, 3.5, 1.375],
+    [3.5, 52.5, 1.375],
+    [61.5, 52.5, 1.375],
+    [10.2, 30.8, 0.4],
+    [12.74, 30.8, 0.4],
+    [15.28, 30.8, 0.4],
+  ];
 
-  const tongueMat = new THREE.MeshStandardMaterial({ color: tongueColor, roughness: 0.45 });
-  [-h * 0.23, h * 0.23].forEach((slotY) => {
-    const tongue = new THREE.Mesh(new THREE.BoxGeometry(recess + 0.6, 1.45, d * 0.78), tongueMat);
-    tongue.position.set(frontX + 0.2, slotY + 0.85, 0);
-    grp.add(tongue);
+  holes.forEach(([mx, my, mr]) => {
+    const hole = new THREE.Path();
+    hole.absarc(toShapeX(mx), toShapeY(my), mr * Math.min(sx, sz) + bevel, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+  });
 
-    for (let p = -1.5; p <= 1.5; p += 1) {
-      const pin = new THREE.Mesh(new THREE.BoxGeometry(recess * 0.85, 0.25, 0.7), goldMat);
-      pin.position.set(frontX + 0.2, slotY + 0.05, p * 2.1);
-      grp.add(pin);
+  const innerH = Math.max(0.2, pcbH - bevel * 2);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: innerH,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  geo.rotateX(-Math.PI / 2);
+  geo.translate(0, bevel, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function buildRoundedPcbFaceGeometry(w, d, cornerR, isBottom = false) {
+  const shape = makeRoundedBoardShape(w, d, cornerR, 0.06);
+  const geo = new THREE.ShapeGeometry(shape, 16);
+
+  const pos = geo.attributes.position;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    uvs[i * 2] = (pos.getX(i) + w * 0.5) / w;
+    uvs[i * 2 + 1] = (pos.getY(i) + d * 0.5) / d;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.rotateX(-Math.PI / 2);
+
+  if (isBottom) {
+    const idx = geo.getIndex();
+    if (idx) {
+      const arr = idx.array;
+      for (let i = 0; i < arr.length; i += 3) {
+        const tmp = arr[i + 1];
+        arr[i + 1] = arr[i + 2];
+        arr[i + 2] = tmp;
+      }
+      idx.needsUpdate = true;
     }
-  });
+    const norm = geo.attributes.normal;
+    for (let i = 0; i < norm.count; i++) {
+      norm.setXYZ(i, 0, -1, 0);
+    }
+    norm.needsUpdate = true;
+  }
 
-  [-d * 0.22, d * 0.22].forEach((tz) => {
-    const tab = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.25, 1.6), darkMat);
-    tab.position.set(0, h / 2 + 0.05, tz);
-    grp.add(tab);
-  });
-
-  parent.add(grp);
+  return geo;
 }
 
 export function build({ dims, group: g, addPort }) {
   const { w, d, h } = dims;
   const pcbH = 1.5;
+  const cornerR = Math.min(3.0, w * 0.05, d * 0.08);
   const sx = w / 85.0;
   const sz = d / 56.0;
   const sy = h / 17.0;
   const toX = (mm) => -w / 2 + mm * sx;
   const toZ = (mm) => -d / 2 + mm * sz;
 
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0xd8dee6, metalness: 0.88, roughness: 0.22 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x090b0f, roughness: 0.78 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.9, roughness: 0.2 });
-  const icMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.45, metalness: 0.08 });
-  const silverTermMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.85, roughness: 0.25 });
+  const mats = getSharedPartMaterials();
+  const buckets = createGeoBucketStore();
 
-  const pinMatCache = new Map();
-  const getPinMat = (hex) => {
-    if (!pinMatCache.has(hex)) pinMatCache.set(hex, createPinMaterial(hex));
-    return pinMatCache.get(hex);
-  };
-
-  const pcbGeo = buildRoundedPlateWithHoles({
-    width: w,
-    depth: d,
-    yMin: 0,
-    yMax: pcbH,
-    radius: Math.min(3.0, w * 0.05, d * 0.08),
-    curveSegments: 10,
-  });
-  g.add(
-    new THREE.Mesh(
-      pcbGeo,
-      new THREE.MeshStandardMaterial({ color: 0x16803c, roughness: 0.42, metalness: 0.14 })
-    )
-  );
-
-  const { colorTex, bumpTex } = createPi4PcbTextures();
-  const topPlane = new THREE.PlaneGeometry(w - 0.8, d - 0.8);
-  topPlane.rotateX(-Math.PI / 2);
-  const topMesh = new THREE.Mesh(
-    topPlane,
-    new THREE.MeshStandardMaterial({
-      map: colorTex,
-      bumpMap: bumpTex,
-      bumpScale: 0.18,
-      roughness: 0.36,
-      metalness: 0.14,
-    })
-  );
-  topMesh.position.set(0, pcbH + 0.03, 0);
-  g.add(topMesh);
+  // --- 1. ROUNDED DRILLED FR-4 PCB SUBSTRATE + ROUNDED TOP/BOTTOM PBR SKINS ---
+  const pcbGeo = buildDrilledPcbBodyGeometry(w, d, pcbH, cornerR, sx, sz);
+  const pcbMesh = new THREE.Mesh(pcbGeo, [mats.pcbBaseGreen, mats.fr4Edge]);
+  g.add(pcbMesh);
 
   [
     [3.5, 3.5],
@@ -180,288 +202,388 @@ export function build({ dims, group: g, addPort }) {
     [3.5, 52.5],
     [61.5, 52.5],
   ].forEach(([mx, my]) => {
-    const ringGeo = new THREE.RingGeometry(1.4 * sx, 2.85 * sx, 20);
-    ringGeo.rotateX(-Math.PI / 2);
-    const topRing = new THREE.Mesh(ringGeo, goldMat);
-    topRing.position.set(toX(mx), pcbH + 0.06, toZ(my));
-    g.add(topRing);
+    const barrel = new THREE.CylinderGeometry(1.38 * sx, 1.38 * sx, pcbH + 0.02, 18, 1, true);
+    pushGeoToBucket(buckets, 'goldEnig', barrel, toX(mx), pcbH * 0.5, toZ(my));
   });
 
-  addBox(g, 13.0 * sx, 1.5, 13.5 * sz, 0xcbd5e1, toX(6.5), -0.75, toZ(28.0), { metalness: 0.85, roughness: 0.25 });
-  addBox(g, 2.6 * sx, 1.0, 11.0 * sz, 0x111317, toX(-0.8), -0.75, toZ(28.0), { roughness: 0.55 });
+  const pcbMaps = getPi4PcbMaps();
 
+  const topMesh = new THREE.Mesh(
+    buildRoundedPcbFaceGeometry(w, d, cornerR, false),
+    new THREE.MeshStandardMaterial({
+      map: pcbMaps.top.map,
+      normalMap: pcbMaps.top.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: pcbMaps.top.roughnessMap,
+      metalnessMap: pcbMaps.top.metalnessMap,
+      metalness: 1.0,
+      roughness: 1.0,
+      alphaTest: 0.5,
+    })
+  );
+  topMesh.position.set(0, pcbH + 0.012, 0);
+  g.add(topMesh);
+
+  const botMesh = new THREE.Mesh(
+    buildRoundedPcbFaceGeometry(w, d, cornerR, true),
+    new THREE.MeshStandardMaterial({
+      map: pcbMaps.bottom.map,
+      normalMap: pcbMaps.bottom.normalMap,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughnessMap: pcbMaps.bottom.roughnessMap,
+      metalnessMap: pcbMaps.bottom.metalnessMap,
+      metalness: 1.0,
+      roughness: 1.0,
+      alphaTest: 0.5,
+    })
+  );
+  botMesh.position.set(0, -0.012, 0);
+  g.add(botMesh);
+
+  // --- 2. UNDERSIDE MICRO-SD PUSH-PUSH SLOT & BOTTOM DECOUPLING CAPS ---
+  addMicroSdSlot(buckets, {
+    x: toX(6.1),
+    y: 0,
+    z: toZ(28.0),
+    w: 13.4 * sx,
+    h: 1.55,
+    d: 14.0 * sz,
+  });
+
+  for (let i = 0; i < 6; i++) {
+    addMlccCap(buckets, toX(24.5 + i * 1.75), -0.02, toZ(24.5), Math.PI / 2, { len: 1.2, wid: 0.65, h: 0.52 });
+    addMlccCap(buckets, toX(24.5 + i * 1.75), -0.02, toZ(28.8), Math.PI / 2, { len: 1.2, wid: 0.65, h: 0.52 });
+  }
+  for (let i = 0; i < 4; i++) {
+    addMlccCap(buckets, toX(43.2), -0.02, toZ(22.5 + i * 2.5), 0, { len: 1.2, wid: 0.65, h: 0.52 });
+  }
+
+  // --- 3. BROADCOM BCM2711 SoC + STEPPED BGA SUBSTRATE + CHAMPAGNE-NICKEL IHS ---
   const socX = toX(29.0);
-  const socZ = toZ(25.0);
-  addBox(g, 15.2 * sx, 0.75, 15.2 * sz, 0x165b33, socX, pcbH + 0.38, socZ, { roughness: 0.45 });
-  const ihsGeo = buildRoundedPlateWithHoles({
-    width: 13.6 * sx,
-    depth: 13.6 * sz,
-    yMin: pcbH + 0.75,
-    yMax: pcbH + 2.15,
-    radius: 1.4,
-    curveSegments: 8,
-  });
-  const ihsMesh = new THREE.Mesh(ihsGeo, steelMat);
-  ihsMesh.position.set(socX, 0, socZ);
-  g.add(ihsMesh);
+  const socZ = toZ(26.2);
+
+  const bgaSub = createChamferedBoxGeometry(15.2 * sx, 0.72, 15.2 * sz, 0.1);
+  pushGeoToBucket(buckets, 'pcbBaseGreen', bgaSub, socX, pcbH + 0.36, socZ);
+
+  const ihs = createChamferedBoxGeometry(13.6 * sx, 1.42, 13.6 * sz, 0.35);
+  pushGeoToBucket(buckets, 'nickelIhs', ihs, socX, pcbH + 1.4, socZ);
 
   const socTopGeo = new THREE.PlaneGeometry(11.6 * sx, 11.6 * sz);
   socTopGeo.rotateX(-Math.PI / 2);
   const socTop = new THREE.Mesh(
     socTopGeo,
-    new THREE.MeshStandardMaterial({ map: createSocTopTexture(), metalness: 0.75, roughness: 0.26 })
+    new THREE.MeshStandardMaterial({
+      map: getPi4SocTopTexture(),
+      transparent: true,
+      depthWrite: false,
+      metalness: 0.35,
+      roughness: 0.45,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
   );
-  socTop.position.set(socX, pcbH + 2.2, socZ);
+  socTop.position.set(socX, pcbH + 2.12, socZ);
   g.add(socTop);
 
-  const ramX = toX(45.5);
-  const ramZ = toZ(30.0);
-  addBox(g, 10.6 * sx, 1.35, 14.6 * sz, 0x181a1f, ramX, pcbH + 0.68, ramZ, { roughness: 0.42 });
-  const ramTopGeo = new THREE.PlaneGeometry(10.0 * sx, 13.8 * sz);
+  // --- 4. MICRON LPDDR4 SDRAM ---
+  const ramX = toX(44.6);
+  const ramZ = toZ(25.8);
+  const ramBody = createChamferedBoxGeometry(10.6 * sx, 1.32, 13.8 * sz, 0.14);
+  pushGeoToBucket(buckets, 'icEpoxy', ramBody, ramX, pcbH + 0.68, ramZ);
+
+  const ramTopGeo = new THREE.PlaneGeometry(9.6 * sx, 12.8 * sz);
   ramTopGeo.rotateX(-Math.PI / 2);
   const ramTop = new THREE.Mesh(
     ramTopGeo,
-    new THREE.MeshStandardMaterial({ map: createRamTopTexture(), roughness: 0.45 })
+    new THREE.MeshStandardMaterial({
+      map: getPi4RamTopTexture(),
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.72,
+      metalness: 0.04,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
   );
-  ramTop.position.set(ramX, pcbH + 1.38, ramZ);
+  ramTop.position.set(ramX, pcbH + 1.36, ramZ);
   g.add(ramTop);
 
-  [
-    [57.5, 37.5, 8.2],
-    [61.5, 19.5, 6.2],
-  ].forEach(([cx, cz, szMm]) => {
-    const px = toX(cx);
-    const pz = toZ(cz);
-    const body = new THREE.Mesh(new THREE.BoxGeometry(szMm * sx, 0.95, szMm * sz), icMat);
-    body.position.set(px, pcbH + 0.48, pz);
-    g.add(body);
-    const leadBase = new THREE.Mesh(
-      new THREE.BoxGeometry((szMm + 0.5) * sx, 0.22, (szMm + 0.5) * sz),
-      silverTermMat
-    );
-    leadBase.position.set(px, pcbH + 0.12, pz);
-    g.add(leadBase);
-  });
-
+  // --- 5. WI-FI/BT RF SHIELD CAN (CYW43455) ---
   const rfX = toX(13.5);
-  const rfZ = toZ(9.5);
-  const rfGeo = buildRoundedPlateWithHoles({
-    width: 10.6 * sx,
-    depth: 12.2 * sz,
-    yMin: pcbH,
-    yMax: pcbH + 2.25,
-    radius: 0.7,
-    curveSegments: 6,
-  });
-  const rfMesh = new THREE.Mesh(rfGeo, steelMat);
-  rfMesh.position.set(rfX, 0, rfZ);
-  g.add(rfMesh);
-  addBox(g, 8.8 * sx, 0.25, 10.2 * sz, 0xb8c2cf, rfX, pcbH + 2.35, rfZ, { metalness: 0.78, roughness: 0.3 });
-
-  addBox(g, 5.2 * sx, 1.0, 5.2 * sz, 0x181a1f, toX(16.5), pcbH + 0.5, toZ(43.0), { roughness: 0.42 });
-  [
-    [11.0, 41.5, 4.0],
-    [21.5, 44.5, 4.0],
-    [11.0, 46.8, 3.0],
-  ].forEach(([lx, lz, ls]) => {
-    addBox(g, ls * sx, 1.7, ls * sz, 0x262930, toX(lx), pcbH + 0.85, toZ(lz), { roughness: 0.55 });
-    addBox(g, (ls + 0.4) * sx, 0.35, ls * 0.7 * sz, 0xcbd5e1, toX(lx), pcbH + 0.2, toZ(lz), { metalness: 0.8 });
-  });
-  addBox(g, 3.2 * sx, 0.85, 2.5 * sz, 0xd8dee6, toX(21.0), pcbH + 0.43, toZ(33.5), { metalness: 0.85, roughness: 0.2 });
-
-  const smdCapMat = new THREE.MeshStandardMaterial({ color: 0xb48a5a, roughness: 0.4 });
-  [
-    [14.5, 39.2], [19.5, 39.2], [24.0, 39.5], [27.5, 39.5], [32.0, 39.5],
-    [18.5, 48.0], [22.0, 48.0], [31.5, 48.0], [43.5, 20.5], [47.5, 20.5],
-    [52.5, 24.5], [52.5, 28.5], [52.5, 33.0], [60.5, 25.5], [60.5, 30.5],
-  ].forEach(([cx, cz]) => {
-    const px = toX(cx);
-    const pz = toZ(cz);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(1.6 * sx, 0.75, 0.9 * sz), smdCapMat);
-    cap.position.set(px, pcbH + 0.38, pz);
-    g.add(cap);
-    [-0.7 * sx, 0.7 * sx].forEach((ex) => {
-      const end = new THREE.Mesh(new THREE.BoxGeometry(0.32 * sx, 0.78, 0.94 * sz), silverTermMat);
-      end.position.set(px + ex, pcbH + 0.39, pz);
-      g.add(end);
+  const rfZ = toZ(11.4);
+  const rfCan = createChamferedBoxGeometry(10.8 * sx, 2.25, 12.2 * sz, 0.28);
+  pushGeoToBucket(buckets, 'steelBrushed', rfCan, rfX, pcbH + 1.125, rfZ);
+  const rfLip = createChamferedBoxGeometry(9.0 * sx, 0.12, 10.4 * sz, 0.12);
+  pushGeoToBucket(buckets, 'steelBrushed', rfLip, rfX, pcbH + 2.26, rfZ);
+  [-4.6, 4.6].forEach((ox) => {
+    [-5.4, 5.4].forEach((oz) => {
+      pushGeoToBucket(buckets, 'solderHasl', new THREE.BoxGeometry(1.1, 0.35, 1.1), rfX + ox * sx, pcbH + 0.16, rfZ + oz * sz);
     });
   });
 
-  addBox(g, 1.6 * sx, 0.7, 1.0 * sz, 0x22c55e, toX(2.6), pcbH + 0.35, toZ(34.5), {
-    emissive: 0x22c55e,
-    emissiveIntensity: 0.45,
+  // --- 6. BCM54213PE GbE PHY, VLI VL805 USB3, MxL7704 PMIC, INDUCTORS & CRYSTAL ---
+  addQfnPackage(buckets, g, {
+    x: toX(56.2),
+    y: pcbH,
+    z: toZ(20.6),
+    w: 6.1 * sx,
+    h: 0.85,
+    d: 6.1 * sz,
+    leadsPerSide: 12,
+    leadOut: 0.26,
+    rotateDeg: -90,
+    lines: [
+      { text: 'BCM54213PE', font: '700 22px monospace' },
+      { text: 'B1KMLG', font: '600 18px monospace' },
+      { text: 'TA1908 P21', font: '600 16px monospace' },
+    ],
   });
-  addBox(g, 1.6 * sx, 0.7, 1.0 * sz, 0xef4444, toX(2.6), pcbH + 0.35, toZ(37.2), {
-    emissive: 0xef4444,
-    emissiveIntensity: 0.65,
+
+  addQfnPackage(buckets, g, {
+    x: toX(57.5),
+    y: pcbH,
+    z: toZ(33.8),
+    w: 8.6 * sx,
+    h: 0.95,
+    d: 8.6 * sz,
+    leadsPerSide: 17,
+    leadOut: 0.48,
+    qfpGullWing: true,
+    rotateDeg: 180,
+    lines: [
+      { text: 'VLI', font: '800 32px system-ui, sans-serif' },
+      { text: 'VL805-Q6', font: '700 20px monospace' },
+      { text: 'A19438Y4000', font: '600 16px monospace' },
+    ],
+  });
+
+  addQfnPackage(buckets, g, {
+    x: toX(11.4),
+    y: pcbH,
+    z: toZ(44.2),
+    w: 5.2 * sx,
+    h: 0.85,
+    d: 5.2 * sz,
+    leadsPerSide: 10,
+    leadOut: 0.24,
+    rotateDeg: -90,
+    lines: [
+      { text: 'MxL', font: '800 28px system-ui, sans-serif' },
+      { text: '7704-R4', font: '700 20px monospace' },
+      { text: 'F3VW01', font: '600 17px monospace' },
+    ],
+  });
+
+  addShieldedInductor(buckets, g, toX(18.6), pcbH, toZ(42.0), 0, {
+    w: 4.3 * sx,
+    h: 1.85,
+    d: 4.3 * sz,
+    lines: [{ text: 'R47', font: '700 36px monospace' }],
+  });
+
+  addShieldedInductor(buckets, g, toX(66.5), pcbH, toZ(24.5), 0, {
+    w: 4.6 * sx,
+    h: 2.7,
+    d: 5.2 * sz,
+    rotateDeg: -90,
+    lines: [
+      { text: '100', font: '700 34px monospace' },
+      { text: '91QPF', font: '600 22px monospace' },
+    ],
+  });
+
+  addShieldedInductor(buckets, g, toX(10.8), pcbH, toZ(49.5), 0, {
+    w: 3.1 * sx,
+    h: 1.4,
+    d: 3.1 * sz,
+  });
+
+  addSmdDiode(buckets, toX(20.0), pcbH, toZ(48.8), Math.PI / 2, {
+    w: 3.7 * sx,
+    h: 1.7,
+    d: 2.6 * sz,
+  });
+
+  addCrystalCan(buckets, g, toX(57.5), pcbH, toZ(43.2), 0, {
+    w: 3.2 * sx,
+    h: 0.85,
+    d: 2.5 * sz,
+    lines: [{ text: '54.00', font: '700 22px monospace' }],
+  });
+
+  // --- 7. ALIGNED MLCC CAPACITORS, RESISTORS, SOT-23 TRANSISTORS & STATUS LEDS ---
+  const mlccList = [
+    [22.4, 34.4, 0], [25.0, 34.4, 0], [27.6, 34.4, 0], [30.2, 34.4, 0], [32.8, 34.4, 0],
+    [40.8, 17.2, 0], [43.6, 17.2, 0], [46.4, 17.2, 0],
+    [51.4, 21.8, Math.PI / 2], [51.4, 25.0, Math.PI / 2], [51.4, 28.2, Math.PI / 2], [51.4, 31.4, Math.PI / 2],
+    [61.2, 17.5, Math.PI / 2], [61.2, 22.8, Math.PI / 2], [63.0, 30.2, 0], [63.0, 33.8, 0],
+    [6.6, 40.5, Math.PI / 2], [6.6, 43.5, Math.PI / 2], [6.6, 46.8, Math.PI / 2],
+    [14.8, 39.2, 0], [17.8, 39.2, 0], [21.8, 40.0, Math.PI / 2], [23.8, 46.8, 0],
+    [20.8, 50.8, Math.PI / 2], [32.6, 50.8, Math.PI / 2], [49.4, 42.2, 0], [52.2, 41.2, Math.PI / 2],
+  ];
+  mlccList.forEach(([cx, cz, rot]) => {
+    addMlccCap(buckets, toX(cx), pcbH, toZ(cz), rot, { len: 1.55 * sx, wid: 0.82 * sz, h: 0.68 });
+  });
+
+  const resList = [
+    [6.4, 35.5, 0], [6.4, 38.4, 0], [16.5, 46.8, Math.PI / 2],
+    [52.6, 37.8, 0], [54.0, 46.2, Math.PI / 2], [61.2, 40.5, 0],
+  ];
+  resList.forEach(([rx, rz, rot]) => {
+    addSmdResistor(buckets, toX(rx), pcbH, toZ(rz), rot, { len: 1.45 * sx, wid: 0.78 * sz, h: 0.44 });
   });
 
   [
-    { x: 4.2, z: 27.0, latchX: 2.9, latchZ: 27.0 },
-    { x: 45.5, z: 43.0, latchX: 46.8, latchZ: 43.0 },
-  ].forEach((fpc) => {
-    const fx = toX(fpc.x);
-    const fz = toZ(fpc.z);
-    addBox(g, 3.0 * sx, 4.1, 21.6 * sz, 0xf8fafc, fx, pcbH + 2.05, fz, { roughness: 0.35, metalness: 0.05 });
-    addBox(g, 1.5 * sx, 1.8, 22.8 * sz, 0x181a1f, toX(fpc.latchX), pcbH + 3.5, toZ(fpc.latchZ), { roughness: 0.5 });
-    [-10.9 * sz, 10.9 * sz].forEach((ez) => {
-      addBox(g, 3.2 * sx, 2.2, 0.6 * sz, 0xd8dee6, fx, pcbH + 1.1, fz + ez, { metalness: 0.85 });
-    });
+    [7.4, 33.6, 0],
+    [7.4, 49.0, Math.PI],
+    [25.2, 48.2, Math.PI / 2],
+    [48.2, 46.8, Math.PI / 2],
+  ].forEach(([sxMm, szMm, rot]) => {
+    addSot23Package(buckets, toX(sxMm), pcbH, toZ(szMm), rot);
   });
 
+  addSmdLed(buckets, g, toX(2.9), pcbH, toZ(35.5), 0, 0x22c55e);
+  addSmdLed(buckets, g, toX(2.9), pcbH, toZ(38.4), 0, 0xef4444);
+
+  // --- 8. DISPLAY (J4) & CAMERA (J3) FPC RIBBON CONNECTORS ---
+  addFpcRibbonSocket(buckets, {
+    x: toX(4.1),
+    y: pcbH,
+    z: toZ(27.5),
+    length: 21.2 * sz,
+    width: 2.9 * sx,
+    height: 4.0,
+    latchSide: -1,
+    pinCount: 15,
+  });
+
+  addFpcRibbonSocket(buckets, {
+    x: toX(45.5),
+    y: pcbH,
+    z: toZ(45.5),
+    length: 19.6 * sz,
+    width: 2.9 * sx,
+    height: 4.0,
+    latchSide: 1,
+    pinCount: 15,
+  });
+
+  // --- 9. 40-PIN GPIO (J8) & 4-PIN PoE (J14) SEGMENTED HEADERS ---
   const gpioCenterX = toX(32.5);
   const gpioCenterZ = toZ(3.5);
-  addBox(g, 50.8 * sx, 2.5, 5.1 * sz, 0x111317, gpioCenterX, pcbH + 1.25, gpioCenterZ, { roughness: 0.62 });
-
-  const pinGeo = new THREE.BoxGeometry(0.64, 5.8, 0.64);
-  const tipGeo = new THREE.ConeGeometry(0.45, 0.65, 4);
-  const pinSpacing = 2.54 * sx;
-  const rowOffset = 1.27 * sz;
-
-  PI4_GPIO_PINS.forEach((def) => {
-    const colIdx = Math.floor((def.pin - 1) / 2);
-    const isEven = def.pin % 2 === 0;
-    const px = gpioCenterX + (colIdx - 9.5) * pinSpacing;
-    const pz = gpioCenterZ + (isEven ? -rowOffset : rowOffset);
-    const pMat = getPinMat(def.color);
-
-    const pinMesh = new THREE.Mesh(pinGeo, pMat);
-    pinMesh.position.set(px, pcbH + 5.4, pz);
-    g.add(pinMesh);
-
-    const tipMesh = new THREE.Mesh(tipGeo, pMat);
-    tipMesh.rotation.y = Math.PI / 4;
-    tipMesh.position.set(px, pcbH + 8.6, pz);
-    g.add(tipMesh);
-
-    const portId = def.legacyId || `gpio_pin_${def.pin}`;
-    addPort(portId, `Pin ${def.pin}: ${def.name}`, def.color, [px, pcbH + 7.2, pz], [0, 1, 0], {
-      kind: 'dupont',
-      noIdleSphere: true,
-      hitRadius: 1.05,
-      pinMeta: {
-        pinNumber: def.pin,
-        name: def.name,
-        signal: def.signal,
-        gpio: def.gpio ?? null,
-        voltage: def.voltage,
-      },
-    });
+  addPinHeaderStrip({
+    buckets,
+    parentGroup: g,
+    addPort,
+    centerX: gpioCenterX,
+    baseY: pcbH,
+    centerZ: gpioCenterZ,
+    cols: 20,
+    rows: 2,
+    pitch: 2.54 * sx,
+    pinHeight: 8.4,
+    skirtHeight: 2.5,
+    pinDefs: PI4_GPIO_PINS,
   });
 
-  addBox(g, 5.2 * sx, 2.3, 5.2 * sz, 0x111317, toX(61.5), pcbH + 1.15, toZ(13.0), { roughness: 0.62 });
-  const poeMat = getPinMat(0xf59e0b);
-  [-rowOffset, rowOffset].forEach((ox) => {
-    [-rowOffset, rowOffset].forEach((oz) => {
-      const pin = new THREE.Mesh(pinGeo, poeMat);
-      pin.position.set(toX(61.5) + ox, pcbH + 4.9, toZ(13.0) + oz);
-      g.add(pin);
-    });
+  addPinHeaderStrip({
+    buckets,
+    parentGroup: g,
+    addPort: null,
+    centerX: toX(61.5),
+    baseY: pcbH,
+    centerZ: toZ(13.0),
+    cols: 2,
+    rows: 2,
+    pitch: 2.54 * sx,
+    pinHeight: 8.0,
+    skirtHeight: 2.3,
   });
 
+  // --- 10. RIGHT-EDGE HOLLOW USB 2.0, USB 3.0 & GIGABIT ETHERNET ---
   const stackH = Math.max(8, 15.3 * sy);
   const usbZ2 = d / 2 - 9.0 * sz;
   const usbZ3 = d / 2 - 27.0 * sz;
   const ethZ = d / 2 - 45.75 * sz;
   const usbCenterX = w / 2 - 6.0 * sx;
   const ethCenterX = w / 2 - 8.0 * sx;
-
-  buildHollowUsbStack({
-    parent: g,
-    w: 17 * sx,
-    h: stackH,
-    d: 13.5 * sz,
-    x: usbCenterX,
-    y: pcbH + stackH / 2,
-    z: usbZ2,
-    tongueColor: 0x181a1f,
-    steelMat,
-    darkMat,
-    goldMat,
-  });
-
-  buildHollowUsbStack({
-    parent: g,
-    w: 17 * sx,
-    h: stackH,
-    d: 13.5 * sz,
-    x: usbCenterX,
-    y: pcbH + stackH / 2,
-    z: usbZ3,
-    tongueColor: 0x0284c7,
-    steelMat,
-    darkMat,
-    goldMat,
-  });
-
   const ethH = Math.max(7, 13.5 * sy);
-  const ethW = 21 * sx;
-  const ethD = 16 * sz;
-  const ethGrp = new THREE.Group();
-  ethGrp.position.set(ethCenterX, pcbH + ethH / 2, ethZ);
-  const ethRecess = 4.0;
-  const ethBack = new THREE.Mesh(new THREE.BoxGeometry(ethW - ethRecess, ethH, ethD), steelMat);
-  ethBack.position.set(-ethRecess / 2, 0, 0);
-  ethGrp.add(ethBack);
 
-  const ethFrontX = ethW / 2 - ethRecess / 2;
-  const ethTop = new THREE.Mesh(new THREE.BoxGeometry(ethRecess, 1.2, ethD), steelMat);
-  ethTop.position.set(ethFrontX, ethH / 2 - 0.6, 0);
-  const ethBot = new THREE.Mesh(new THREE.BoxGeometry(ethRecess, 1.2, ethD), steelMat);
-  ethBot.position.set(ethFrontX, -ethH / 2 + 0.6, 0);
-  const ethL = new THREE.Mesh(new THREE.BoxGeometry(ethRecess, ethH, 1.8), steelMat);
-  ethL.position.set(ethFrontX, 0, -ethD / 2 + 0.9);
-  const ethR = new THREE.Mesh(new THREE.BoxGeometry(ethRecess, ethH, 1.8), steelMat);
-  ethR.position.set(ethFrontX, 0, ethD / 2 - 0.9);
-  const ethInner = new THREE.Mesh(new THREE.BoxGeometry(0.5, ethH - 2.4, ethD - 3.6), darkMat);
-  ethInner.position.set(ethW / 2 - ethRecess + 0.25, 0, 0);
-  ethGrp.add(ethTop, ethBot, ethL, ethR, ethInner);
-
-  for (let p = -3.5; p <= 3.5; p += 1) {
-    const rjPin = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 0.45), goldMat);
-    rjPin.rotation.z = 0.25;
-    rjPin.position.set(ethFrontX - 0.3, -ethH * 0.22, p * 1.15);
-    ethGrp.add(rjPin);
-  }
-  addBox(ethGrp, 1.2, 1.6, 1.9, 0x22c55e, ethW / 2 - 0.5, -ethH * 0.32, -ethD * 0.38, {
-    emissive: 0x22c55e,
-    emissiveIntensity: 0.4,
+  addHollowUsbAStack(buckets, g, {
+    x: usbCenterX,
+    y: pcbH,
+    z: usbZ2,
+    w: 17.0 * sx,
+    h: stackH,
+    d: 13.5 * sz,
+    isUsb3: false,
+    topLabel: [{ text: 'EDAC', font: '700 44px system-ui, sans-serif' }],
   });
-  addBox(ethGrp, 1.2, 1.6, 1.9, 0xfacc15, ethW / 2 - 0.5, -ethH * 0.32, ethD * 0.38, {
-    emissive: 0xfacc15,
-    emissiveIntensity: 0.4,
-  });
-  g.add(ethGrp);
 
+  addHollowUsbAStack(buckets, g, {
+    x: usbCenterX,
+    y: pcbH,
+    z: usbZ3,
+    w: 17.0 * sx,
+    h: stackH,
+    d: 13.5 * sz,
+    isUsb3: true,
+  });
+
+  addHollowRj45Jack(buckets, g, {
+    x: ethCenterX,
+    y: pcbH,
+    z: ethZ,
+    w: 21.0 * sx,
+    h: ethH,
+    d: 16.0 * sz,
+    topLines: [
+      { text: 'Trxcom®', font: '800 34px system-ui, sans-serif' },
+      { text: 'TRJG0926HENL', font: '700 22px monospace' },
+      { text: 'China M 1904', font: '600 20px monospace' },
+    ],
+  });
+
+  // --- 11. BOTTOM-EDGE HOLLOW USB-C, DUAL MICRO-HDMI & 3.5MM A/V JACK ---
   const usbcX = toX(11.2);
   const hdmi0X = toX(26.0);
   const hdmi1X = toX(39.5);
   const audioX = toX(53.5);
 
-  addBox(g, 8.8, 3.3, 7.6, 0xd8dee6, usbcX, pcbH + 1.65, d / 2 - 2.2, { metalness: 0.88, roughness: 0.22 });
-  addBox(g, 7.4, 1.9, 1.2, 0x090b0f, usbcX, pcbH + 1.65, d / 2 + 1.1);
-  addBox(g, 6.2, 0.6, 1.3, 0x1e293b, usbcX, pcbH + 1.65, d / 2 + 1.15);
-
-  [hdmi0X, hdmi1X].forEach((hx) => {
-    addBox(g, 6.8, 3.0, 7.6, 0xd8dee6, hx, pcbH + 1.5, d / 2 - 2.2, { metalness: 0.88, roughness: 0.22 });
-    addBox(g, 5.6, 1.9, 1.4, 0xeab308, hx, pcbH + 1.5, d / 2 + 1.0, { metalness: 0.85, roughness: 0.25 });
-    addBox(g, 4.8, 1.3, 1.5, 0x090b0f, hx, pcbH + 1.5, d / 2 + 1.05);
+  addHollowUsbC(buckets, {
+    x: usbcX,
+    y: pcbH,
+    z: d / 2 - 2.35,
+    w: 8.95,
+    h: 3.2,
+    d: 7.4,
   });
 
-  addBox(g, 6.8, 5.6, 11.4, 0x181a1f, audioX, pcbH + 2.8, d / 2 - 3.6, { roughness: 0.5 });
-  addBox(g, 7.1, 1.2, 3.2, 0xd8dee6, audioX, pcbH + 5.1, d / 2 - 2.2, { metalness: 0.85, roughness: 0.25 });
-  const jackBarrel = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.65, 2.65, 2.5, 20),
-    new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.48 })
-  );
-  jackBarrel.rotation.x = Math.PI / 2;
-  jackBarrel.position.set(audioX, pcbH + 2.8, d / 2 + 2.2);
-  g.add(jackBarrel);
-  const jackHole = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 2.6, 18), darkMat);
-  jackHole.rotation.x = Math.PI / 2;
-  jackHole.position.set(audioX, pcbH + 2.8, d / 2 + 2.25);
-  g.add(jackHole);
+  [hdmi0X, hdmi1X].forEach((hx) => {
+    addHollowMicroHdmi(buckets, {
+      x: hx,
+      y: pcbH,
+      z: d / 2 - 2.45,
+      w: 6.6,
+      h: 2.9,
+      d: 7.2,
+    });
+  });
 
+  addAudioJack35(buckets, {
+    x: audioX,
+    y: pcbH,
+    z: d / 2 - 3.6,
+    w: 6.8,
+    h: 5.5,
+    d: 11.4,
+  });
+
+  flushGeoBuckets(g, buckets, mats);
+
+  // --- 12. ELECTRICAL PORTS ---
   addPort('usbc_pwr', 'USB-C Power In', 0xef4444, [usbcX, pcbH + 1.7, d / 2 + 1.2], [0, 0, 1]);
   addPort('hdmi0', 'Micro-HDMI 0', 0x38bdf8, [hdmi0X, pcbH + 1.5, d / 2 + 1.2], [0, 0, 1]);
   addPort('hdmi1', 'Micro-HDMI 1', 0x38bdf8, [hdmi1X, pcbH + 1.5, d / 2 + 1.2], [0, 0, 1]);

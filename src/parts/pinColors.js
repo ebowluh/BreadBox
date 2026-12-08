@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { getSettings } from '../core/settings.js';
+
+export const REALISTIC_SILVER_PIN_HEX = 0xdde3eb;
+export const REALISTIC_GOLD_PIN_HEX = REALISTIC_SILVER_PIN_HEX;
 
 export const SIGNAL_PIN_COLORS = {
   VCC_5V: 0xef4444,      // Red (+)
@@ -21,14 +25,23 @@ export const SIGNAL_PIN_COLORS = {
   PASSIVE: 0xeab308,     // Warm Amber/Brass (Non-polarized passive)
 };
 
+export function isColoredPinsEnabled() {
+  return Boolean(getSettings()?.coloredPins);
+}
+
 export function getSignalPinColor(signal, fallback = 0xd8dee6) {
   return SIGNAL_PIN_COLORS[signal] ?? fallback;
 }
 
+export function getEffectivePinColor(signalColorHex) {
+  return isColoredPinsEnabled() ? signalColorHex : REALISTIC_SILVER_PIN_HEX;
+}
+
 export function createPinMaterial(colorHex) {
+  const colored = isColoredPinsEnabled();
   return new THREE.MeshStandardMaterial({
-    color: colorHex,
-    metalness: 0.35,
-    roughness: 0.3,
+    color: colored ? colorHex : REALISTIC_SILVER_PIN_HEX,
+    metalness: colored ? 0.35 : 0.92,
+    roughness: colored ? 0.3 : 0.19,
   });
 }

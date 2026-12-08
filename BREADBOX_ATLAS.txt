@@ -270,11 +270,16 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
     when 1+ items are pinned); users can pin/unpin curated general controls
     from the Inspector (Transform: Rename, Rot 0°, Drop Floor, Center X/Z,
     Duplicate, Delete; Enclosure: Open/Close Lid, Shell Shading, Liner,
-    Interior Bounds; Scene: Backdrop, Grid, Space, Snap, Lighting Mode, Camera
-    Mode; Fit & BOM: Fit & Circuit Check [opens Tools tab and runs check],
-    BOM .csv, BOM .txt), and selection/case-gated pinned controls display locked/
-    disabled until a compatible target is active. Case enclosures remain locked
-    to real-world preset dimensions in Workbench (no parametric case resizing).
+    Interior Bounds; Scene: Backdrop, Grid, Signal-Colored Header Pins, Space,
+    Snap, Lighting Mode, Camera Mode; Fit & BOM: Fit & Circuit Check [opens
+    Tools tab and runs check], BOM .csv, BOM .txt), and selection/case-gated
+    pinned controls display locked/disabled until a compatible target is active.
+    The right-panel Scene tab includes a Signal-Colored Header Pins toggle
+    (#chkColoredPins, persisted in ./breadbox_data/settings.json) that switches
+    header pins live between realistic plated silver (default) and electrical
+    signal colors across Workbench and Home 3D Showcase. Case enclosures remain
+    locked to real-world preset dimensions in Workbench (no parametric case
+    resizing).
     Supports Shift+Click multi-select in 3D or Outliner with multi-part gizmo
     move dragging, Align X / Align Z / Align Y / Reset Rot 0° / Drop Floor /
     Delete All (#multiSelectPanel), multi-unit 3D Measure tool (mm / cm / in),
@@ -305,7 +310,8 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
       - Graphics Quality: Low / Balanced / High / Ultra / Custom presets,
         Viewport Render Scale (0.75×–2.5× applied directly to WebGL pixel
         ratio), Real-Time Shadows toggle, Shadow Filtering (Soft PCF / Standard),
-        and Live Home 3D Preview toggle.
+        Live Home 3D Preview toggle, and Signal-Colored Header Pins toggle
+        (synced live with the Workbench Scene tab).
       - Session Restore, Saves & Local Server: Restore Full Session on Startup
         (On by default), Startup Page (Resume Last Page vs Always Open Home
         First), Save & Restore Camera Angle, Save & Restore Parts Tray, Save &
@@ -375,6 +381,16 @@ Hard Visual & Layout Bans:
         navigator.sendBeacon / fetch keepalive on pagehide, beforeunload, and
         visibilitychange.
       - Never reintroduce localStorage / browser cache persistence.
+  - Shared Cached Part Assets (userData.shared):
+      - PBR textures/materials generated in src/parts/materials/pbrTextures.js,
+        src/parts/textures/pi4Textures.js, src/parts/textures/pi5Textures.js,
+        and src/parts/textures/picoTextures.js are cached once per part type
+        and flagged with `userData.shared = true`.
+      - `disposeObject()` in src/parts/helpers.js MUST skip geometries,
+        materials, and texture maps (`map`, `bumpMap`, `normalMap`,
+        `roughnessMap`, `metalnessMap`, `emissiveMap`) marked
+        `userData.shared === true` so `partThumbnails.js` or part deletions do
+        not destroy shared GPU assets.
   - Synchronous HTML View Injection (src/views/*.js):
       - index.html contains only #app > #topbar + #viewStage skeletons, then
         loads 7 classic synchronous IIFE scripts BEFORE <script type="module"
@@ -436,6 +452,10 @@ Hard Visual & Layout Bans:
       - Three.js 0.170.0 loads locally from ./vendor/three/ via importmap
         (100% offline with zero CDN or Google Font requests once
         ./vendor/three/ is populated via SETUP.bat / vendor_three.py).
+      - Do NOT introduce new `three/addons/` imports without updating
+        `vendor_three.py`; geometry merging uses the pure local
+        `mergeGeometryList` in `src/parts/helpers.js` so offline installs stay
+        zero-dependency.
       - server.py uses Python 3 stdlib only (default port 8123 or configured
         port in ./breadbox_data/server_config.json, zero pip deps).
       - showDirectoryPicker folder mode in saveManager.js is Chromium-only
@@ -453,6 +473,10 @@ Adding a Part (src/parts/<part>.js + register in src/parts/index.js):
     meta or in CATALOG_EXTRAS inside src/parts/index.js).
   - export function build({ id, name, dims, group, addPort, setCuttableMesh }):
       - Add Three.js meshes to group (visualGroup).
+      - Use shared helpers in `src/parts/materials/pbrTextures.js`,
+        `src/parts/connectors.js`, `src/parts/smdParts.js`, and
+        `createGeoBucketStore` / `flushGeoBuckets` in `src/parts/helpers.js`
+        to keep hyper-realistic hardware parts fast and visually consistent.
       - addPort(portId, label, colorHex, [x, y, z], [dx, dy, dz], optsOrKind)
         where optsOrKind is a string kind OR { kind, sphereRadius, noIdleSphere,
         neverShowSphere, hitRadius, hitLength, hitOffsetY, pinMeta }.
@@ -469,8 +493,9 @@ from src/controllers/breadboardController.js):
   - Breadboard types (PITCH = 2.54 mm): breadboard400, breadboard830,
     breadboard170.
   - Two-hole adjustable span parts: led, resistor, capacitor, ceramic_cap.
-  - Fixed-footprint parts: buzzer, esp32 (trench straddle), picow (trench
-    straddle), nrf24, tactswitch, oled, transistor, potentiometer.
+  - Fixed-footprint parts: buzzer, esp32 (trench straddle), pico (trench
+    straddle), picow (trench straddle), nrf24, tactswitch, oled, transistor,
+    potentiometer.
 
 6.  SAVE JSON SCHEMA (VERSION 9 — src/core/persistence.js)
 
@@ -496,9 +521,9 @@ Device Data Files (./breadbox_data/*.json — managed by appData.js + server.py)
   - settings.json: { skipIntro, reducedMotion, themePreset, accentPreset,
     customAccentHex, backgroundType, backgroundMotion, backgroundIntensity,
     graphicsQuality, renderScale, shadowsEnabled, shadowQuality,
-    homePreviewEnabled, autosaveIntervalMs, preferredPort, restoreSession,
-    startupPageMode, restoreCamera, restoreTray, restoreUiState, updateRepo,
-    keybinds }
+    homePreviewEnabled, coloredPins, autosaveIntervalMs, preferredPort,
+    restoreSession, startupPageMode, restoreCamera, restoreTray,
+    restoreUiState, updateRepo, keybinds }
   - preferences.json: { favoriteParts: [...], pinnedOptions: [...] }
   - session.json: { version: 1, updatedAt, lastView, projectFilename,
     workbench: <v9 payload>, camera: { position, target, cameraMode, flySpeed },
@@ -538,8 +563,15 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     src/views/settingsView.js, src/controllers/settingsController.js,
     styles/settings.css
   - Add a new 3D hardware part: -> src/parts/index.js,
-    src/parts/PartInstance.js, src/parts/helpers.js, src/parts/pinColors.js (+ 1
-    similar part file as reference)
+    src/parts/PartInstance.js, src/parts/helpers.js, src/parts/pinColors.js (+
+    src/parts/connectors.js, src/parts/smdParts.js, or 1 similar part file)
+  - Shared PBR materials, Sobel normal-map generation, transparent laser decals,
+    hollow connectors, or SMD package builders: ->
+    src/parts/materials/pbrTextures.js, src/parts/connectors.js,
+    src/parts/smdParts.js, src/parts/helpers.js
+  - Header pin coloring toggle (Realistic Silver vs. Signal-Colored Pins): ->
+    src/parts/pinColors.js, src/controllers/caseSettingsPanel.js,
+    src/controllers/partsController.js, src/controllers/pinnedBar.js
   - Modify an existing part's mesh, pins, or textures: -> src/parts/<part>.js (+
     src/parts/textures/<tex>.js if textured)
   - Add/edit part helper buttons in Properties inspector: ->
@@ -572,9 +604,9 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
   - Enclosure base, lid, latches, clearance wireframe, or rubber liner: ->
     src/case/caseBaseBuilder.js, src/case/caseLidBuilder.js,
     src/case/caseGeometry.js, src/case/caseLiner.js
-  - Case/Scene Settings UI (lid slider, Void/Desk, Full/Source lighting): ->
-    src/controllers/caseSettingsPanel.js, src/views/workbenchInspector.js,
-    src/core/sceneSetup.js
+  - Case/Scene Settings UI (lid slider, Void/Desk, Full/Source lighting,
+    header pin color toggle): -> src/controllers/caseSettingsPanel.js,
+    src/views/workbenchInspector.js, src/core/sceneSetup.js
   - Fit & Clearance Check (case bounds + part-vs-part overlap), Electrical Check
     (shorts, 5V->3.3V, shared ground), or BOM Export: ->
     src/controllers/fitBomPanel.js, src/controllers/electricalCheck.js,
@@ -698,7 +730,8 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
 [breadbox_data/] (auto-created by server.py in root alongside index.html)
 
   - settings.json: All application settings, theme/accent presets, graphics
-    quality, session restore preferences, update repo, and custom keybindings.
+    quality, coloredPins preference, session restore preferences, update repo,
+    and custom keybindings.
   - preferences.json: User favoriteParts and pinnedOptions lists.
   - session.json: Continuously updated full workspace & UI snapshot (lastView,
     workbench build, camera angle/mode, selection, docks/tabs/filters).
@@ -788,14 +821,15 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     (dock-reopen buttons, #viewport, tool rail, axis cluster, banners incl.
     #measureUnitSelect, port popup), and empty #right-dock.
   - workbenchInspector.js: Populates #right-dock with Scene Outliner, icon
-    rail, and Part/Multi-Select/Cable/Case/Tools inspector panels (incl. inline
-    pin-to-bar buttons on general controls, inline Rotation Reset 0°, preset-
-    locked case dimensions, cable name/color/End A+B unplug/Insert Before &
-    After bend controls, and Fit & Circuit Check).
+    rail, and Part/Multi-Select/Cable/Case/Tools/Scene inspector panels (incl.
+    inline pin-to-bar buttons on general controls, inline Rotation Reset 0°,
+    preset-locked case dimensions, Signal-Colored Header Pins toggle
+    #chkColoredPins in Scene tab, cable name/color/End A+B unplug/Insert Before
+    & After bend controls, and Fit & Circuit Check).
   - settingsView.js: Appends #view-settings to #viewStage (#settingsSubbar,
-    category sidebar, Startup & Motion, Theme & Backgrounds, Graphics Quality,
-    Session Restore/Saves/Server, Keybindings, Updates & App Info incl.
-    #btnInstallUpdate).
+    category sidebar, Startup & Motion, Theme & Backgrounds, Graphics Quality
+    incl. #setColoredPins, Session Restore/Saves/Server, Keybindings, Updates &
+    App Info incl. #btnInstallUpdate).
 
 [src/core/]
 
@@ -810,9 +844,10 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     localStorage).
   - settings.js: Persistent settings store, APP_VERSION/APP_SCHEMA_VERSION,
     THEME_PRESETS, ACCENT_PRESETS, BACKGROUND_MODES (Cross Field + active;
-    others Coming Soon), GRAPHICS_PRESETS, AUTOSAVE_OPTIONS,
-    KEYBIND_DEFINITIONS, session restore defaults, CSS theme/reduced-motion DOM
-    applicator, keybind normalizer/matcher/formatter, and compareSemver().
+    others Coming Soon), GRAPHICS_PRESETS, coloredPins toggle,
+    AUTOSAVE_OPTIONS, KEYBIND_DEFINITIONS, session restore defaults, CSS theme/
+    reduced-motion DOM applicator, keybind normalizer/matcher/formatter, and
+    compareSemver().
   - sceneSetup.js: Exports shared createGridGroup, createDeskEnvironment (walnut
     desk, dark-theme ESD work mat, brass ESD snap + cord, solder wire spool,
     machined stand + precision screwdrivers), createLightingRig,
@@ -907,16 +942,18 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     pinnedBar.
   - settingsController.js: Settings page bindings, surface theme swatches &
     accent chips/custom hex picker, Coming Soon background dropdown, Quality
-    Presets & live graphics sync, Session Restore toggles + Save/Clear Session,
-    Autosave interval, Localhost Port (/api/server-config), interactive keybind
-    recorder with conflict detection, GitHub Releases-first update checker
-    (falling back to /tags only when no releases exist) & one-click /api/update
-    installer, runtime info cards, and Reset All Settings.
+    Presets & live graphics sync, coloredPins sync with live part rebuild,
+    Session Restore toggles + Save/Clear Session, Autosave interval, Localhost
+    Port (/api/server-config), interactive keybind recorder with conflict
+    detection, GitHub Releases-first update checker (falling back to /tags only
+    when no releases exist) & one-click /api/update installer, runtime info
+    cards, and Reset All Settings.
   - pinnedBar.js: Customizable Workbench Pinned Options Bar (#wbPinnedOptionsBar),
     empty by default, max 8 pinned items persisted on disk in
-    ./breadbox_data/preferences.json, toggles via Inspector .pin-opt-btn buttons,
-    shows locked/disabled state for selection/case-gated options, triggers Fit &
-    Circuit Check, and shows dynamic divider before Excavate.
+    ./breadbox_data/preferences.json, toggles via Inspector .pin-opt-btn buttons
+    (incl. scene_colored_pins), shows locked/disabled state for selection/
+    case-gated options, triggers Fit & Circuit Check, and shows dynamic divider
+    before Excavate.
   - notifications.js: Reusable top-right notification stack (#dfNotifyStack)
     popping down into the top-right corner; registers showNotification,
     dismissNotification, and clearNotifications on appState.actions.
@@ -925,8 +962,8 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     controls, Insert Before/After/Remove Selected bend points, free-end
     attach/detach, plug length/exit lead controls, harness deletion.
   - caseSettingsPanel.js: Smooth lid 0°/95° animation, Workspace/Env/Light/Fly
-    UI sync, Case interior readout, liner/grid/bounds toggles, and syncs
-    pinnedBar on state changes.
+    UI sync, #chkColoredPins live toggle sync, Case interior readout, liner/
+    grid/bounds toggles, and syncs pinnedBar on state changes.
   - electricalCheck.js: Union-Find netlist & breadboard circuit safety checker
     (runElectricalCheck: power-to-GND shorts, 5V-to-3.3V rail conflicts, 5V into
     3.3V GPIO overvoltage, shorted 2-pin components, LED polarity/resistor
@@ -948,10 +985,11 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     visibility floor behind UI elements (auto-pauses off-Home and honors
     isReducedMotionActive()).
   - homeShowcase3D.js: Live orbit-only 3D preview (./home.json) respecting
-    homePreviewEnabled, direct renderScale pixel ratio, shadow quality, and
-    skipIntro frame yield, with demand-driven idle rendering, synchronous resize
-    repainting, click-to-select, yellow glow + anti-aliased multi-ring
-    silhouette outline shader, Outliner list, and df:boot-step 'preview'.
+    homePreviewEnabled, direct renderScale pixel ratio, shadow quality,
+    coloredPins live rebuilds, and skipIntro frame yield, with demand-driven
+    idle rendering, synchronous resize repainting, click-to-select, yellow glow
+    + anti-aliased multi-ring silhouette outline shader, Outliner list, and
+    df:boot-step 'preview'.
   - projectsModal.js: Saved Projects modal (#projectsModalOverlay, ./saves/
     list, Open/Rename/Export/Delete, Resume Auto-Save, New Blank Build, Import,
     Connect Folder; all confirmations/errors in-app).
@@ -965,8 +1003,8 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     (#workbenchFavoritesList) synced between Storage and Workbench left dock,
     supporting click-to-spawn, drag-and-drop into 3D, and unstar actions.
   - partsController.js: Part lifecycle (createPartInstance, spawnPart,
-    spawnPartAtWorldPoint, copy/paste/duplicate/delete), Shift+Click
-    multi-select (selectedParts), multi-part gizmo drag delta sync,
+    spawnPartAtWorldPoint, copy/paste/duplicate/delete, rebuildAllPartVisuals),
+    Shift+Click multi-select (selectedParts), multi-part gizmo drag delta sync,
     alignSelectedParts (centerX/centerZ/minY/resetRot/dropFloor), gizmo axis
     locking, and initializes partsOutliner, partsInspector, and partHelpers.
   - partsOutliner.js: Scene Outliner parts list with visibility eye & lock
@@ -1015,10 +1053,22 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     Builds visuals, registers ports & hitboxes, manages bbMount and acrylic
     holes, primary/secondary selection outlines, getPortWorldTransform(),
     getElectricalSnapshot(), and serialize().
-  - helpers.js: Shared mesh/geometry helpers (addBox, disposeObject,
-    roundRectPath, buildRoundedSquareFaceWithHole, buildMountingEarGeometry).
-  - pinColors.js: Signal-to-color mapping (SIGNAL_PIN_COLORS,
-    getSignalPinColor).
+  - helpers.js: Shared mesh/geometry helpers (`addBox`, `disposeObject` skipping
+    `userData.shared` assets while disposing PBR maps, `normalizeExtrudeUVs`,
+    `createChamferedBoxGeometry`, pure Three.js `mergeGeometryList`,
+    `createGeoBucketStore`, `pushGeoToBucket`, `flushGeoBuckets`, `roundRectPath`,
+    `buildRoundedSquareFaceWithHole`, `buildMountingEarGeometry`).
+  - pinColors.js: Signal-to-color mapping (`SIGNAL_PIN_COLORS`,
+    `REALISTIC_SILVER_PIN_HEX`, `isColoredPinsEnabled`, `getSignalPinColor`,
+    `getEffectivePinColor`, `createPinMaterial` switching header pins between
+    realistic plated silver and signal colors).
+  - connectors.js: Reusable hyper-realistic hollow connector & header builders
+    (`addHollowUsbC`, `addHollowMicroHdmi`, `addHollowUsbAStack`,
+    `addHollowRj45Jack`, `addAudioJack35`, `addFpcRibbonSocket`,
+    `addMicroSdSlot`, `addPinHeaderStrip`).
+  - smdParts.js: Reusable SMD & passive component builders (`addMlccCap`,
+    `addSmdResistor`, `addSot23Package`, `addSmdDiode`, `addShieldedInductor`,
+    `addCrystalCan`, `addQfnPackage`, `addSmdLed` with concave solder fillets).
   - bbLeadHelper.js: buildBentLead() CatmullRom tube builder for axial/radial
     leads.
   - casePart.js: Generates CASE_PART_METAS from CASE_CATALOG so cases act as
@@ -1026,8 +1076,22 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
 
     Hardware Part Modules (each exports meta and build()):
 
-      - Compute: pi4.js (40-pin GPIO + HDMI/USB/GbE), heatsink.js (PWM fan
-        block), esp32.js (30-pin DevKitV1), picow.js (40-pin RP2040 + Wi-Fi).
+      - Compute: pi4.js (hyper-realistic beveled & drilled FR-4 PCB with
+        rounded ShapeGeometry top/bottom skins, hollow USB-C/Micro-HDMI/USB 2.0/
+        USB 3.0/Trxcom RJ45/3.5mm/DSI+CSI FPC/empty microSD slot, BCM2711 SoC +
+        LPDDR4 RAM + BCM54213PE + VL805 + MxL7704 + R47/100 inductors + crystal +
+        aligned SMD/SOT-23 arrays, 40-pin GPIO + 4-pin PoE headers with silver/
+        colored toggle, batched draw calls), pi5.js (1:1 BCM2712 stepped IHS
+        SoC + horizontal LPDDR4X RAM + RP1 Southbridge + 45-deg BCM54213PE +
+        Dialog DA9091 PMIC w/ 4-phase inductors + swapped right-edge USB 2.0/
+        USB 3.0/RJ45 layout, PCIe 2.0 FFC + dual 22-pin CAM/DISP FPCs, JST-SH
+        Fan/UART/RTC headers, power button, relocated PoE+ header, and 2x
+        Active Cooler mounting holes), heatsink.js (PWM fan block), esp32.js
+        (30-pin DevKitV1), pico.js & picow.js via picoShared.js (castellated
+        notched FR-4 PCBs, hollow Micro-USB, RP2040 [45-deg diamond on Pico,
+        axis-aligned on Pico W] + W25Q16 + RT6154 + BOOTSEL + 40-pin header +
+        CYW43439 shield/Proant antenna on Pico W vs berry logo/edge DEBUG pads
+        on Pico).
       - Displays: cyd.js (2.8" ESP32 touchscreen + JST4 ports), lcd5.js (5"
         IPS), lcd7.js (7" IPS), oled.js (0.96" I2C SSD1306).
       - Prototyping: breadboard.js (400-tie + getBreadboardLayout),
@@ -1045,13 +1109,33 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
       - Mounts & Generic: acrylic.js (cuttable pane), standoff.js (M3 hex),
         duallock.js, circle.js, custom.js.
 
+[src/parts/materials/]
+
+  - pbrTextures.js: Procedural Sobel height-to-normal generator
+    (`heightCanvasToNormalTexture`), brushed steel & micro-granular epoxy PBR
+    map generators, transparent laser-etched decal generator
+    (`createLaserDecalTexture`), `createIcTopTexture`, and cached shared
+    hardware materials (`getSharedPartMaterials`).
+
 [src/parts/textures/]
 
   - batteryTextures.js: Procedural CanvasTextures + bump maps for solar panel,
     Qi backplate, grip bumps, and rubber USB flap.
   - keyboardTextures.js: Rii K06 keycap legends, touchpad, and bump map.
   - lcd5Textures.js: Kali Linux desktop screen + detailed LCD5 rear PCB.
-  - pi4Textures.js: Pi 4B PCB silkscreen/traces/bump map, Broadcom SoC, and RAM.
+  - pi4Textures.js: Cached 2048×1350 top & bottom Pi 4B PCB PBR map sets
+    (`map`, `normalMap`, `roughnessMap`, `metalnessMap` with alpha-punched
+    drilled mounting/J2 holes, aligned SMD pads, and non-crossing trace lanes),
+    plus cached transparent BCM2711 SoC & Micron LPDDR4 RAM laser-etched
+    textures.
+  - pi5Textures.js: Cached 2048×1350 top & bottom Pi 5 PCB PBR map sets
+    (alpha-punched M2.5 + Active Cooler holes, Pi 5 trace lanes & silkscreen),
+    plus cached transparent BCM2712 SoC, Micron LPDDR4X RAM, and Raspberry Pi
+    RP1 laser-etched textures.
+  - picoTextures.js: Cached 2048×844 top & bottom Pico / Pico W PCB PBR map
+    sets (castellated pads, Proant antenna & mid-board DEBUG holes on Pico W,
+    edge DEBUG pads & berry logo on Pico, underside pin labels & TP1-TP6),
+    plus cached transparent RP2040 QFN laser-etched decal texture.
 
 
 -------------------------------------------------------------------------------------------------------------

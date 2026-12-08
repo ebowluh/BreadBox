@@ -1,7 +1,7 @@
 // src/core/settings.js
 import { getCachedAppData, scheduleAppDataWrite, writeAppDataImmediate } from './appData.js';
 
-export const APP_VERSION = '0.0.5';
+export const APP_VERSION = '0.0.6';
 export const APP_SCHEMA_VERSION = 9;
 export const DEFAULT_UPDATE_REPO = 'ebowluh/BreadBox';
 
@@ -345,6 +345,7 @@ export function createDefaultSettings() {
     shadowsEnabled: true,
     shadowQuality: 'soft',
     homePreviewEnabled: true,
+    coloredPins: false,
     autosaveIntervalMs: 1800,
     preferredPort: 8123,
     restoreSession: true,
@@ -381,6 +382,8 @@ export function sanitizeSettings(raw) {
   const shadowQuality = src.shadowQuality === 'standard' ? 'standard' : 'soft';
   const homePreviewEnabled =
     src.homePreviewEnabled !== undefined ? Boolean(src.homePreviewEnabled) : defaults.homePreviewEnabled;
+  const coloredPins =
+    src.coloredPins !== undefined ? Boolean(src.coloredPins) : defaults.coloredPins;
 
   const rawAutosave = Number(src.autosaveIntervalMs);
   const autosaveIntervalMs =
@@ -426,6 +429,7 @@ export function sanitizeSettings(raw) {
     shadowsEnabled,
     shadowQuality,
     homePreviewEnabled,
+    coloredPins,
     autosaveIntervalMs,
     preferredPort,
     restoreSession,
