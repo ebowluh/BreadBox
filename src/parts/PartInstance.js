@@ -115,6 +115,22 @@ export class PartInstance {
     return this.type.startsWith('breadboard');
   }
 
+  isFried() {
+    return Boolean(this._simFried);
+  }
+
+  resetElectricalState() {
+    delete this._simFried;
+    delete this._simFryReason;
+    delete this._simThermal;
+    delete this._simCapV;
+    delete this._simSmokeRemaining;
+    if (this._simAppliedChar) {
+      delete this._simAppliedChar;
+      this.rebuildVisual();
+    }
+  }
+
   ensureBreadboardHolePort(hole) {
     const portId = `bb_${hole.id}`;
     const existing = this.ports.find((p) => p.id === portId);
@@ -390,6 +406,7 @@ export class PartInstance {
       return;
     }
 
+    delete this._simAppliedChar;
     [this.visualGroup, this.portsGroup].forEach((grp) => {
       while (grp.children.length > 0) {
         const c = grp.children[0];
@@ -401,6 +418,17 @@ export class PartInstance {
     this.cuttableMesh = null;
     this.selectionOutline = null;
     this.visualGroup.userData.breadboardLayout = null;
+    this.visualGroup.userData.updateCopperFlow = null;
+    this.visualGroup.userData.screenMat = null;
+    this.visualGroup.userData.ledDieMat = null;
+    this.visualGroup.userData.ledEpoxyMat = null;
+    this.visualGroup.userData.ledCharCore = null;
+    this.visualGroup.userData.ledLight = null;
+    this.visualGroup.userData.resistorBodyMat = null;
+    this.visualGroup.userData.buzzerRings = null;
+    this.visualGroup.userData.buzzerBodyGroup = null;
+    this.visualGroup.userData.potRotor = null;
+    this.visualGroup.userData.coolerImpeller = null;
 
     const builder = PART_BUILDERS[this.type] || PART_BUILDERS.custom;
     builder({

@@ -1,3 +1,4 @@
+// src/cables/stubMeshes.js
 import * as THREE from 'three';
 
 export function createSharedPlugMaterials() {
@@ -30,6 +31,21 @@ export function createSharedPlugMaterials() {
     sharedWhiteJstMat: new THREE.MeshStandardMaterial({
       color: 0xf1f5f9,
       roughness: 0.42,
+      metalness: 0.04,
+    }),
+    sharedRedWireMat: new THREE.MeshStandardMaterial({
+      color: 0xef4444,
+      roughness: 0.48,
+      metalness: 0.04,
+    }),
+    sharedBlueWireMat: new THREE.MeshStandardMaterial({
+      color: 0x2563eb,
+      roughness: 0.48,
+      metalness: 0.04,
+    }),
+    sharedYellowWireMat: new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      roughness: 0.48,
       metalness: 0.04,
     }),
   };
@@ -75,6 +91,9 @@ export function buildPlugStub({
     sharedDarkAccentMat,
     sharedLatchMat,
     sharedWhiteJstMat,
+    sharedRedWireMat,
+    sharedBlueWireMat,
+    sharedYellowWireMat,
   } = sharedMats;
 
   const yAxis = dir.clone().normalize();
@@ -261,6 +280,42 @@ export function buildPlugStub({
         sharedDarkAccentMat
       );
       collar.position.set(px, housingLen - 0.5, 0);
+      grp.add(collar);
+    }
+  } else if (plugStyle === 'pwm_4pin') {
+    const jstW = 5.2;
+    const jstT = 2.3;
+    const housingLen = Math.max(3.8, length * 0.76);
+
+    const mainBody = new THREE.Mesh(
+      new THREE.BoxGeometry(jstW, housingLen, jstT),
+      sharedWhiteJstMat
+    );
+    mainBody.position.set(0, housingLen * 0.5 - 0.8, 0);
+    grp.add(mainBody);
+
+    [-jstW * 0.44, jstW * 0.44].forEach((rx) => {
+      const ear = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, housingLen * 0.6, jstT + 0.4),
+        sharedWhiteJstMat
+      );
+      ear.position.set(rx, housingLen * 0.52 - 0.8, 0);
+      grp.add(ear);
+    });
+
+    const wireCollarMats = [
+      sharedDarkAccentMat,
+      sharedRedWireMat,
+      sharedBlueWireMat,
+      sharedYellowWireMat,
+    ];
+    for (let i = 0; i < 4; i++) {
+      const px = (i - 1.5) * 1.0;
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.42, 0.46, 1.5, 8),
+        wireCollarMats[i]
+      );
+      collar.position.set(px, housingLen - 0.35, 0);
       grp.add(collar);
     }
   } else if (plugStyle === 'pwm') {

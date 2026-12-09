@@ -69,18 +69,18 @@ export function build({ dims, group: g, addPort }) {
   const tex = createOledScreenTexture();
   const scrGeo = new THREE.PlaneGeometry(23.5, 13.0);
   scrGeo.rotateX(-Math.PI / 2);
-  const scr = new THREE.Mesh(
-    scrGeo,
-    new THREE.MeshStandardMaterial({
-      map: tex,
-      emissiveMap: tex,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.65,
-      roughness: 0.12,
-    })
-  );
+  const screenMat = new THREE.MeshStandardMaterial({
+    map: tex,
+    emissiveMap: tex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.65,
+    roughness: 0.12,
+  });
+  screenMat.userData.nominalEmissive = 0.65;
+  const scr = new THREE.Mesh(scrGeo, screenMat);
   scr.position.set(0, pcbY + pcbH + 1.64, 2.0);
   g.add(scr);
+  g.userData.screenMat = screenMat;
 
   addBox(g, 12.0, 0.4, 3.2, 0x92400e, 0, pcbY + pcbH + 0.4, d / 2 - 1.2, { roughness: 0.4 });
 

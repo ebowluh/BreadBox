@@ -39,8 +39,8 @@ export function getHoleOccupancyMap(bbPart, excludePartId = null) {
 }
 
 export function getBreadboardHit(raycaster, maxRadiusMm = 1.15, excludePartId = null, mainOnly = false) {
-  const { partsById } = appState;
-  const bbs = appState.placedParts.filter(isBreadboardPart);
+  const { partsById, cableManager } = appState;
+  const bbs = appState.placedParts.filter((p) => isBreadboardPart(p) && !p.isHidden);
   if (bbs.length === 0) return null;
   const hits = raycaster.intersectObjects(bbs.map((b) => b.visualGroup), true);
   if (hits.length === 0) return null;
@@ -48,11 +48,18 @@ export function getBreadboardHit(raycaster, maxRadiusMm = 1.15, excludePartId = 
   const hit = hits[0];
 
   const occluders = appState.placedParts
-    .filter((p) => !isBreadboardPart(p) && !p.isCasePart && p.id !== excludePartId)
+    .filter((p) => !isBreadboardPart(p) && !p.isCasePart && !p.isHidden && p.id !== excludePartId)
     .map((p) => p.visualGroup);
+
+  if (cableManager) {
+    const cableMeshes = cableManager.getAllTubeMeshes?.() || [];
+    const freeEndMeshes = cableManager.getAllFreeEndMeshes?.() || [];
+    occluders.push(...cableMeshes, ...freeEndMeshes);
+  }
+
   if (occluders.length > 0) {
     const occHits = raycaster.intersectObjects(occluders, true);
-    if (occHits.length > 0 && occHits[0].distance < hit.distance - 0.1) {
+    if (occHits.length > 0 && occHits[0].distance < hit.distance - 0.05) {
       return null;
     }
   }

@@ -1,7 +1,7 @@
 {
   "version": 9,
   "projectName": "67762321-2026-12-07-22-26-14",
-  "updatedAt": "2026-12-09T03:29:47.643Z",
+  "updatedAt": "2026-12-09T22:00:09.399Z",
   "hasCase": false,
   "caseConfig": null,
   "sceneSettings": {
@@ -48,6 +48,24 @@
     },
     {
       "type": "picow"
+    },
+    {
+      "type": "led"
+    },
+    {
+      "type": "resistor"
+    },
+    {
+      "type": "capacitor"
+    },
+    {
+      "type": "buzzer"
+    },
+    {
+      "type": "aa2_holder"
+    },
+    {
+      "type": "aa4_holder"
     }
   ],
   "parts": [
@@ -104,7 +122,7 @@
         "h": 17
       },
       "position": [
-        0,
+        103,
         0,
         33
       ],
@@ -126,193 +144,8 @@
       },
       "position": [
         0,
-        0,
-        101
-      ],
-      "rotation": [
-        0,
-        0,
-        0
-      ]
-    },
-    {
-      "id": "part_8",
-      "type": "esp32",
-      "name": "ESP32 DevKitV1",
-      "mountTarget": "world",
-      "dims": {
-        "w": 51.5,
-        "d": 28,
-        "h": 13,
-        "pinLift": 0,
-        "bbMount": {
-          "breadboardId": "part_13",
-          "mode": "footprint",
-          "flipped": false,
-          "rotSteps": 0,
-          "centerX": 8.89,
-          "centerZ": 0,
-          "yaw": 0,
-          "pinYOffset": 3.7,
-          "liftY": 0,
-          "pins": [
-            {
-              "portId": "pin_t_0",
-              "holeId": "12b",
-              "netId": "main_12_top"
-            },
-            {
-              "portId": "pin_b_0",
-              "holeId": "12i",
-              "netId": "main_12_bot"
-            },
-            {
-              "portId": "pin_t_1",
-              "holeId": "13b",
-              "netId": "main_13_top"
-            },
-            {
-              "portId": "pin_b_1",
-              "holeId": "13i",
-              "netId": "main_13_bot"
-            },
-            {
-              "portId": "pin_t_2",
-              "holeId": "14b",
-              "netId": "main_14_top"
-            },
-            {
-              "portId": "pin_b_2",
-              "holeId": "14i",
-              "netId": "main_14_bot"
-            },
-            {
-              "portId": "pin_t_3",
-              "holeId": "15b",
-              "netId": "main_15_top"
-            },
-            {
-              "portId": "pin_b_3",
-              "holeId": "15i",
-              "netId": "main_15_bot"
-            },
-            {
-              "portId": "pin_t_4",
-              "holeId": "16b",
-              "netId": "main_16_top"
-            },
-            {
-              "portId": "pin_b_4",
-              "holeId": "16i",
-              "netId": "main_16_bot"
-            },
-            {
-              "portId": "pin_t_5",
-              "holeId": "17b",
-              "netId": "main_17_top"
-            },
-            {
-              "portId": "pin_b_5",
-              "holeId": "17i",
-              "netId": "main_17_bot"
-            },
-            {
-              "portId": "pin_t_6",
-              "holeId": "18b",
-              "netId": "main_18_top"
-            },
-            {
-              "portId": "pin_b_6",
-              "holeId": "18i",
-              "netId": "main_18_bot"
-            },
-            {
-              "portId": "pin_t_7",
-              "holeId": "19b",
-              "netId": "main_19_top"
-            },
-            {
-              "portId": "pin_b_7",
-              "holeId": "19i",
-              "netId": "main_19_bot"
-            },
-            {
-              "portId": "pin_t_8",
-              "holeId": "20b",
-              "netId": "main_20_top"
-            },
-            {
-              "portId": "pin_b_8",
-              "holeId": "20i",
-              "netId": "main_20_bot"
-            },
-            {
-              "portId": "pin_t_9",
-              "holeId": "21b",
-              "netId": "main_21_top"
-            },
-            {
-              "portId": "pin_b_9",
-              "holeId": "21i",
-              "netId": "main_21_bot"
-            },
-            {
-              "portId": "pin_t_10",
-              "holeId": "22b",
-              "netId": "main_22_top"
-            },
-            {
-              "portId": "pin_b_10",
-              "holeId": "22i",
-              "netId": "main_22_bot"
-            },
-            {
-              "portId": "pin_t_11",
-              "holeId": "23b",
-              "netId": "main_23_top"
-            },
-            {
-              "portId": "pin_b_11",
-              "holeId": "23i",
-              "netId": "main_23_bot"
-            },
-            {
-              "portId": "pin_t_12",
-              "holeId": "24b",
-              "netId": "main_24_top"
-            },
-            {
-              "portId": "pin_b_12",
-              "holeId": "24i",
-              "netId": "main_24_bot"
-            },
-            {
-              "portId": "pin_t_13",
-              "holeId": "25b",
-              "netId": "main_25_top"
-            },
-            {
-              "portId": "pin_b_13",
-              "holeId": "25i",
-              "netId": "main_25_bot"
-            },
-            {
-              "portId": "pin_t_14",
-              "holeId": "26b",
-              "netId": "main_26_top"
-            },
-            {
-              "portId": "pin_b_14",
-              "holeId": "26i",
-              "netId": "main_26_bot"
-            }
-          ]
-        }
-      },
-      "position": [
-        108.89,
         5.8,
-        -75
+        117
       ],
       "rotation": [
         0,
@@ -1118,7 +951,492 @@
       "dims": {
         "w": 82.5,
         "d": 54.6,
-        "h": 9.5
+        "h": 9.5,
+        "customPorts": [
+          {
+            "id": "bb_b_minus_25",
+            "label": "Bot - Rail (25)",
+            "color": 3718648,
+            "pos": [
+              35.56000000000001,
+              9.5,
+              24.13
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "b_minus_25",
+              "netId": "rail_bm_L"
+            }
+          },
+          {
+            "id": "bb_b_plus_24",
+            "label": "Bot + Rail (24)",
+            "color": 3718648,
+            "pos": [
+              33.02,
+              9.5,
+              21.59
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "b_plus_24",
+              "netId": "rail_bp_L"
+            }
+          },
+          {
+            "id": "bb_b_plus_20",
+            "label": "Bot + Rail (20)",
+            "color": 3718648,
+            "pos": [
+              20.320000000000007,
+              9.5,
+              21.59
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "b_plus_20",
+              "netId": "rail_bp_L"
+            }
+          },
+          {
+            "id": "bb_b_plus_22",
+            "label": "Bot + Rail (22)",
+            "color": 3718648,
+            "pos": [
+              27.940000000000005,
+              9.5,
+              21.59
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "b_plus_22",
+              "netId": "rail_bp_L"
+            }
+          },
+          {
+            "id": "bb_25h",
+            "label": "Row 25 \u00b7 Col h",
+            "color": 3718648,
+            "pos": [
+              24.130000000000003,
+              9.5,
+              8.89
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "25h",
+              "netId": "main_25_bot"
+            }
+          },
+          {
+            "id": "bb_b_plus_23",
+            "label": "Bot + Rail (23)",
+            "color": 3718648,
+            "pos": [
+              30.48000000000001,
+              9.5,
+              21.59
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "b_plus_23",
+              "netId": "rail_bp_L"
+            }
+          },
+          {
+            "id": "bb_21h",
+            "label": "Row 21 \u00b7 Col h",
+            "color": 3718648,
+            "pos": [
+              13.969999999999999,
+              9.5,
+              8.89
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "21h",
+              "netId": "main_21_bot"
+            }
+          },
+          {
+            "id": "bb_b_minus_22",
+            "label": "Bot - Rail (22)",
+            "color": 3718648,
+            "pos": [
+              27.940000000000005,
+              9.5,
+              24.13
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "b_minus_22",
+              "netId": "rail_bm_L"
+            }
+          },
+          {
+            "id": "bb_26h",
+            "label": "Row 26 \u00b7 Col h",
+            "color": 3718648,
+            "pos": [
+              26.67,
+              9.5,
+              8.89
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "26h",
+              "netId": "main_26_bot"
+            }
+          },
+          {
+            "id": "bb_22d",
+            "label": "Row 22 \u00b7 Col d",
+            "color": 3718648,
+            "pos": [
+              16.510000000000005,
+              9.5,
+              -6.35
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "22d",
+              "netId": "main_22_top"
+            }
+          },
+          {
+            "id": "bb_25f",
+            "label": "Row 25 \u00b7 Col f",
+            "color": 3718648,
+            "pos": [
+              24.130000000000003,
+              9.5,
+              3.81
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "25f",
+              "netId": "main_25_bot"
+            }
+          },
+          {
+            "id": "bb_22h",
+            "label": "Row 22 \u00b7 Col h",
+            "color": 3718648,
+            "pos": [
+              16.510000000000005,
+              9.5,
+              8.89
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "22h",
+              "netId": "main_22_bot"
+            }
+          },
+          {
+            "id": "bb_b_minus_23",
+            "label": "Bot - Rail (23)",
+            "color": 3718648,
+            "pos": [
+              30.48000000000001,
+              9.5,
+              24.13
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "b_minus_23",
+              "netId": "rail_bm_L"
+            }
+          },
+          {
+            "id": "bb_22g",
+            "label": "Row 22 \u00b7 Col g",
+            "color": 3718648,
+            "pos": [
+              16.510000000000005,
+              9.5,
+              6.35
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "22g",
+              "netId": "main_22_bot"
+            }
+          },
+          {
+            "id": "bb_25g",
+            "label": "Row 25 \u00b7 Col g",
+            "color": 3718648,
+            "pos": [
+              24.130000000000003,
+              9.5,
+              6.35
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "25g",
+              "netId": "main_25_bot"
+            }
+          },
+          {
+            "id": "bb_23g",
+            "label": "Row 23 \u00b7 Col g",
+            "color": 3718648,
+            "pos": [
+              19.050000000000004,
+              9.5,
+              6.35
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "23g",
+              "netId": "main_23_bot"
+            }
+          },
+          {
+            "id": "bb_22e",
+            "label": "Row 22 \u00b7 Col e",
+            "color": 3718648,
+            "pos": [
+              16.510000000000005,
+              9.5,
+              -3.81
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "22e",
+              "netId": "main_22_top"
+            }
+          },
+          {
+            "id": "bb_t_minus_24",
+            "label": "Top - Rail (24)",
+            "color": 3718648,
+            "pos": [
+              33.02,
+              9.5,
+              -21.59
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "t_minus_24",
+              "netId": "rail_tm_L"
+            }
+          },
+          {
+            "id": "bb_23d",
+            "label": "Row 23 \u00b7 Col d",
+            "color": 3718648,
+            "pos": [
+              19.050000000000004,
+              9.5,
+              -6.35
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "23d",
+              "netId": "main_23_top"
+            }
+          },
+          {
+            "id": "bb_20c",
+            "label": "Row 20 \u00b7 Col c",
+            "color": 3718648,
+            "pos": [
+              11.43,
+              9.5,
+              -8.89
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "20c",
+              "netId": "main_20_top"
+            }
+          },
+          {
+            "id": "bb_23c",
+            "label": "Row 23 \u00b7 Col c",
+            "color": 3718648,
+            "pos": [
+              19.050000000000004,
+              9.5,
+              -8.89
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "23c",
+              "netId": "main_23_top"
+            }
+          },
+          {
+            "id": "bb_15d",
+            "label": "Row 15 \u00b7 Col d",
+            "color": 3718648,
+            "pos": [
+              -1.269999999999996,
+              9.5,
+              -6.35
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "15d",
+              "netId": "main_15_top"
+            }
+          },
+          {
+            "id": "bb_b_plus_25",
+            "label": "Bot + Rail (25)",
+            "color": 3718648,
+            "pos": [
+              35.56000000000001,
+              9.5,
+              21.59
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "b_plus_25",
+              "netId": "rail_bp_L"
+            }
+          }
+        ]
       },
       "position": [
         100,
@@ -1183,7 +1501,51 @@
       "dims": {
         "w": 82.5,
         "d": 54.6,
-        "h": 9.5
+        "h": 9.5,
+        "customPorts": [
+          {
+            "id": "bb_t_minus_3",
+            "label": "Top - Rail (3)",
+            "color": 3718648,
+            "pos": [
+              -30.479999999999997,
+              9.5,
+              -21.59
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "t_minus_3",
+              "netId": "rail_tm_L"
+            }
+          },
+          {
+            "id": "bb_t_minus_1",
+            "label": "Top - Rail (1)",
+            "color": 3718648,
+            "pos": [
+              -35.559999999999995,
+              9.5,
+              -21.59
+            ],
+            "dir": [
+              0,
+              1,
+              0
+            ],
+            "kind": "dupont",
+            "pinMeta": {
+              "signal": "BB_TIE",
+              "holeId": "t_minus_1",
+              "netId": "rail_tm_L"
+            }
+          }
+        ]
       },
       "position": [
         100,
@@ -1283,7 +1645,388 @@
         0,
         0
       ]
+    },
+    {
+      "id": "part_21",
+      "type": "pi5_cooler",
+      "name": "Pi 5 Low-Profile Plus Cooler",
+      "mountTarget": "world",
+      "dims": {
+        "w": 85,
+        "d": 56,
+        "h": 60,
+        "includeArmorBase": true,
+        "fanEnabled": true,
+        "_fanAngle": 1.3849295875581076
+      },
+      "position": [
+        0,
+        0,
+        117
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_22",
+      "type": "battery",
+      "name": "49800mAh Battery",
+      "mountTarget": "world",
+      "dims": {
+        "w": 142.2,
+        "d": 73.7,
+        "h": 21.3,
+        "coverOpen": true,
+        "poweredOn": true
+      },
+      "position": [
+        -129,
+        0,
+        191
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "part_23",
+      "type": "led",
+      "name": "5mm LED",
+      "mountTarget": "world",
+      "dims": {
+        "w": 6.2,
+        "d": 6.2,
+        "h": 14.5,
+        "color": "#3b82f6",
+        "leadSpan": 10.16,
+        "pinLift": 8.5,
+        "bbMount": {
+          "breadboardId": "part_13",
+          "mode": "two_hole",
+          "flipped": false,
+          "rotSteps": 0,
+          "centerX": 0,
+          "centerZ": 0,
+          "yaw": 0,
+          "pinYOffset": 4,
+          "liftY": 8.5,
+          "pins": [
+            {
+              "portId": "anode",
+              "holeId": "19e",
+              "netId": "main_19_top"
+            },
+            {
+              "portId": "cathode",
+              "holeId": "15e",
+              "netId": "main_15_top"
+            }
+          ]
+        }
+      },
+      "position": [
+        103.81,
+        14,
+        -78.81
+      ],
+      "rotation": [
+        3.141592653589793,
+        -1.2246467991473532e-16,
+        3.141592653589793
+      ]
+    },
+    {
+      "id": "part_24",
+      "type": "resistor",
+      "name": "100\u03a9 Resistor",
+      "mountTarget": "world",
+      "dims": {
+        "w": 11,
+        "d": 3,
+        "h": 7.2,
+        "ohms": "100",
+        "leadSpan": 10.16,
+        "pinLift": 0,
+        "bbMount": {
+          "breadboardId": "part_13",
+          "mode": "two_hole",
+          "flipped": false,
+          "rotSteps": 0,
+          "centerX": 0,
+          "centerZ": 0,
+          "yaw": 0,
+          "pinYOffset": 4,
+          "liftY": 0,
+          "pins": [
+            {
+              "portId": "lead_a",
+              "holeId": "23c",
+              "netId": "main_23_top"
+            },
+            {
+              "portId": "lead_b",
+              "holeId": "19c",
+              "netId": "main_19_top"
+            }
+          ]
+        }
+      },
+      "position": [
+        113.97,
+        5.5,
+        -83.89
+      ],
+      "rotation": [
+        3.141592653589793,
+        -1.2246467991473532e-16,
+        3.141592653589793
+      ]
+    },
+    {
+      "id": "part_27",
+      "type": "aa4_holder",
+      "name": "5V AA Battery Holder",
+      "mountTarget": "world",
+      "dims": {
+        "w": 57.5,
+        "d": 63.5,
+        "h": 15.5,
+        "poweredOn": false
+      },
+      "position": [
+        190,
+        0,
+        -18
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
     }
   ],
-  "cables": []
+  "cables": [
+    {
+      "id": "cable_6",
+      "fromPartId": "part_21",
+      "fromPortId": "fan_pwm",
+      "toPartId": "part_7",
+      "toPortId": "fan_pwm",
+      "fromKind": "pwm",
+      "toKind": "pwm",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": null,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "pwm_4pin",
+      "plugLength": 6.2,
+      "exitLead": 6,
+      "waypoints": [
+        {
+          "t": 0.28,
+          "offset": [
+            8,
+            9,
+            -2
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_7",
+      "fromPartId": "part_15",
+      "fromPortId": "bb_t_minus_3",
+      "toPartId": "part_15",
+      "toPortId": "bb_t_minus_1",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": null,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "dupont_red",
+      "plugLength": 9,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            0,
+            8,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_8",
+      "fromPartId": "part_22",
+      "fromPortId": "usba_1",
+      "toPartId": "part_7",
+      "toPortId": "usbc_pwr",
+      "fromKind": "usba",
+      "toKind": "usbc",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": null,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "usba_usbc",
+      "plugLength": 13,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            22.811,
+            14,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_21",
+      "fromPartId": "part_13",
+      "fromPortId": "bb_b_minus_23",
+      "toPartId": "part_13",
+      "toPortId": "bb_15d",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": 3900150,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": null,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "dupont_red",
+      "plugLength": 9,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            -14.605000000000018,
+            14,
+            8.11
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_22",
+      "fromPartId": "part_13",
+      "fromPortId": "bb_b_plus_23",
+      "toPartId": "part_13",
+      "toPortId": "bb_23d",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": null,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "dupont_red",
+      "plugLength": 9,
+      "exitLead": 2,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            0,
+            14,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_28",
+      "fromPartId": "part_27",
+      "fromPortId": "pwr_pos",
+      "toPartId": "part_13",
+      "toPortId": "bb_b_plus_25",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": null,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "dupont_red",
+      "plugLength": 9,
+      "exitLead": 3,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            0,
+            7,
+            2.4499999999999997
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cable_29",
+      "fromPartId": "part_27",
+      "fromPortId": "pwr_neg",
+      "toPartId": "part_13",
+      "toPortId": "bb_b_minus_25",
+      "fromKind": "dupont",
+      "toKind": "dupont",
+      "label": null,
+      "color": null,
+      "harnessId": null,
+      "branchIndex": null,
+      "branchCount": null,
+      "branchColor": null,
+      "branchLabel": null,
+      "freeEndKind": null,
+      "freeEnd": null,
+      "type": "dupont_blu",
+      "plugLength": 9,
+      "exitLead": 3,
+      "waypoints": [
+        {
+          "t": 0.5,
+          "offset": [
+            0,
+            6,
+            -2.4499999999999997
+          ]
+        }
+      ]
+    }
+  ]
 }

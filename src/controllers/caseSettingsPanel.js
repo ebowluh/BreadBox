@@ -7,7 +7,6 @@ import { getSettings, updateSettings } from '../core/settings.js';
 export function initCaseSettingsPanel() {
   const { actions } = appState;
 
-  // Case Hardware-tab controls
   const lidSlider = document.getElementById('lidAngleSlider');
   const lidAngleVal = document.getElementById('lidAngleVal');
   const btnCloseLid = document.getElementById('btnCloseLid');
@@ -16,9 +15,13 @@ export function initCaseSettingsPanel() {
   const chkClearanceBox = document.getElementById('chkClearanceBox');
   const viewModeSelect = document.getElementById('viewModeSelect');
 
-  // Global Scene & Grid controls
   const chkGrid = document.getElementById('chkGrid');
   const chkColoredPins = document.getElementById('chkColoredPins');
+
+  const chkSimPower = document.getElementById('chkSimPower');
+  const chkSimXray = document.getElementById('chkSimXray');
+  const chkSimProtected = document.getElementById('chkSimProtected');
+  const simFlowDirSelect = document.getElementById('simFlowDirSelect');
 
   function updateReadout() {
     if (!appState.cyberCase) {
@@ -83,6 +86,21 @@ export function initCaseSettingsPanel() {
     lidAnimRaf = requestAnimationFrame(step);
   }
 
+  function setSimPowerEnabled(enabled) {
+    appState.simPowerEnabled = Boolean(enabled);
+    appState.simDirty = true;
+    appState.cableManager?.updateAll(appState.partsById);
+    syncSceneSettingsUi();
+    actions.updateSimTelemetryUi?.();
+  }
+
+  function setSimXrayEnabled(enabled) {
+    appState.simXrayEnabled = Boolean(enabled);
+    appState.simDirty = true;
+    appState.cableManager?.updateAll(appState.partsById);
+    syncSceneSettingsUi();
+  }
+
   function syncSceneSettingsUi() {
     const isFly = appState.cameraMode === 'fly';
     const isSource = appState.lightMode === 'source';
@@ -95,8 +113,22 @@ export function initCaseSettingsPanel() {
     document.getElementById('btnRailFly')?.classList.toggle('btn-active', isFly);
     document.getElementById('flyModeBanner')?.classList.toggle('hidden', !isFly);
 
+    document.getElementById('btnRailPowerSim')?.classList.toggle('btn-active', Boolean(appState.simPowerEnabled));
+    document.getElementById('btnRailXrayFlow')?.classList.toggle(
+      'btn-active',
+      Boolean(appState.simPowerEnabled && appState.simXrayEnabled)
+    );
+
     if (chkGrid) chkGrid.checked = showGrid;
     if (chkColoredPins) chkColoredPins.checked = Boolean(getSettings()?.coloredPins);
+
+    if (chkSimPower) chkSimPower.checked = Boolean(appState.simPowerEnabled);
+    if (chkSimXray) {
+      chkSimXray.checked = Boolean(appState.simXrayEnabled);
+      chkSimXray.disabled = !appState.simPowerEnabled;
+    }
+    if (chkSimProtected) chkSimProtected.checked = Boolean(appState.simProtectedMode);
+    if (simFlowDirSelect) simFlowDirSelect.value = appState.simFlowMode || 'conventional';
 
     const envSel = document.getElementById('sceneEnvSelect');
     if (envSel) envSel.value = appState.envMode;
@@ -129,12 +161,37 @@ export function initCaseSettingsPanel() {
     if (spdVal) spdVal.textContent = `${flySpd} mm/s`;
 
     actions.syncPinnedBar?.();
+    actions.updateSimDashboard?.();
   }
 
   document.getElementById('btnRailFly')?.addEventListener('click', () => {
     actions.setCameraMode?.(appState.cameraMode === 'fly' ? 'orbit' : 'fly');
   });
+  document.getElementById('btnRailPowerSim')?.addEventListener('click', () => {
+    setSimPowerEnabled(!appState.simPowerEnabled);
+  });
+  document.getElementById('btnRailXrayFlow')?.addEventListener('click', () => {
+    if (!appState.simPowerEnabled) {
+      appState.simPowerEnabled = true;
+      setSimXrayEnabled(true);
+    } else {
+      setSimXrayEnabled(!appState.simXrayEnabled);
+    }
+  });
   document.getElementById('btnExitFlyBanner')?.addEventListener('click', () => actions.setCameraMode?.('orbit'));
+
+  chkSimPower?.addEventListener('change', (e) => setSimPowerEnabled(e.target.checked));
+  chkSimXray?.addEventListener('change', (e) => setSimXrayEnabled(e.target.checked));
+  chkSimProtected?.addEventListener('change', (e) => {
+    appState.simProtectedMode = Boolean(e.target.checked);
+    appState.simDirty = true;
+    syncSceneSettingsUi();
+  });
+  simFlowDirSelect?.addEventListener('change', (e) => {
+    appState.simFlowMode = e.target.value === 'electron' ? 'electron' : 'conventional';
+    appState.simDirty = true;
+    syncSceneSettingsUi();
+  });
 
   document.getElementById('sceneEnvSelect')?.addEventListener('change', (e) => {
     actions.setEnvironmentMode?.(e.target.value);
@@ -255,5 +312,7 @@ export function initCaseSettingsPanel() {
     syncUiFromConfig,
     syncSceneSettingsUi,
     animateLidTo,
+    setSimPowerEnabled,
+    setSimXrayEnabled,
   });
 }

@@ -554,6 +554,76 @@
   font-weight: 600;
 }
 
+/* --- LIVE TELEMETRY & WATT LEGEND --- */
+.sim-telemetry-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  background: var(--panel-alt);
+  border: 1px solid rgba(158, 196, 166, 0.35);
+  border-radius: 5px;
+}
+
+.sim-telemetry-box.is-brownout {
+  border-color: rgba(216, 196, 138, 0.55);
+}
+
+.sim-telemetry-box.is-fried {
+  border-color: rgba(212, 150, 150, 0.65);
+  background: rgba(212, 150, 150, 0.08);
+}
+
+.sim-telemetry-text {
+  font-size: 10.5px;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.sim-telemetry-box.is-fried .sim-telemetry-text {
+  color: var(--pastel-rose);
+  font-weight: 600;
+}
+
+.sim-watt-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sim-watt-bar {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  height: 7px;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--panel-alt);
+}
+
+.sim-watt-bar::before {
+  content: '';
+  grid-column: 1 / -1;
+  background: linear-gradient(
+    90deg,
+    #b8a876 0%,
+    #74dfa2 22%,
+    #c4e64a 48%,
+    #f97316 78%,
+    #ef4444 100%
+  );
+}
+
+.sim-watt-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
 /* --- INSPECTOR PIN TOGGLES --- */
 .insp-label-pin-row {
   display: flex;
@@ -1366,12 +1436,17 @@
   border-radius: 4px;
   color: var(--muted);
   cursor: pointer;
-  transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out), border-color 0.15s var(--ease-out);
+  transition: background 0.15s var(--ease-out), color 0.15s var(--ease-out), border-color 0.15s var(--ease-out), opacity 0.15s ease;
 }
 
-.rail-btn:hover {
+.rail-btn:hover:not(:disabled) {
   color: var(--text);
   background: var(--panel);
+}
+
+.rail-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
 .rail-btn.active {

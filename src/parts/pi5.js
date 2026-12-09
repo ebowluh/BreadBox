@@ -1,3 +1,4 @@
+// src/parts/pi5.js
 import * as THREE from 'three';
 import {
   createChamferedBoxGeometry,
@@ -177,17 +178,62 @@ function buildRoundedPcbFaceGeometry(w, d, cornerR, isBottom = false) {
   return geo;
 }
 
-function addJstShSocket(buckets, { x, y, z, pinCount = 3, rotY = 0 }) {
+function addJstShSocket(buckets, { x, y, z, pinCount = 3, rotY = 0, vertical = false }) {
   const pitch = 1.0;
+  const cos = Math.cos(rotY);
+  const sin = Math.sin(rotY);
+  const localToWorld = (lx, lz) => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
+
+  if (vertical) {
+    const w = pinCount * pitch + 2.0;
+    const h = 4.1;
+    const d = 3.1;
+    const wallT = 0.45;
+    const cy = y + h * 0.5;
+
+    const floor = createChamferedBoxGeometry(w, 0.6, d, 0.08);
+    pushGeoToBucket(buckets, 'fpcCream', floor, x, y + 0.3, z, 0, rotY, 0);
+
+    [-1, 1].forEach((side) => {
+      const sideWall = createChamferedBoxGeometry(0.6, h, d, 0.08);
+      const [swX, swZ] = localToWorld(side * (w * 0.5 - 0.3), 0);
+      pushGeoToBucket(buckets, 'fpcCream', sideWall, swX, cy, swZ, 0, rotY, 0);
+
+      const frontBackWall = createChamferedBoxGeometry(w - wallT * 2, h, 0.52, 0.08);
+      const [fbX, fbZ] = localToWorld(0, side * (d * 0.5 - 0.26));
+      pushGeoToBucket(buckets, 'fpcCream', frontBackWall, fbX, cy, fbZ, 0, rotY, 0);
+
+      const [earX, earZ] = localToWorld(side * (w * 0.5 + 0.25), 0);
+      pushGeoToBucket(buckets, 'solderHasl', new THREE.BoxGeometry(0.65, 0.28, 1.5), earX, y + 0.14, earZ, 0, rotY, 0);
+    });
+
+    pushGeoToBucket(
+      buckets,
+      'darkCavity',
+      new THREE.BoxGeometry(w - 1.2, h - 0.8, d - 1.1),
+      x,
+      y + h * 0.56,
+      z,
+      0,
+      rotY,
+      0
+    );
+
+    for (let i = 0; i < pinCount; i++) {
+      const lx = (i - (pinCount - 1) * 0.5) * pitch;
+      const [px, pz] = localToWorld(lx, 0);
+      pushGeoToBucket(buckets, 'goldEnig', new THREE.BoxGeometry(0.28, 2.6, 0.28), px, y + 1.9, pz, 0, rotY, 0);
+      const [tailX, tailZ] = localToWorld(lx, -d * 0.5 - 0.2);
+      pushGeoToBucket(buckets, 'solderHasl', new THREE.BoxGeometry(0.35, 0.22, 0.7), tailX, y + 0.11, tailZ, 0, rotY, 0);
+    }
+    return;
+  }
+
   const w = pinCount * pitch + 2.0;
   const h = 2.85;
   const d = 4.25;
   const wallT = 0.42;
   const cy = y + h * 0.5;
-
-  const cos = Math.cos(rotY);
-  const sin = Math.sin(rotY);
-  const localToWorld = (lx, lz) => [x + lx * cos + lz * sin, z - lx * sin + lz * cos];
 
   const backWall = createChamferedBoxGeometry(w, h, 0.9, 0.1);
   const [bwX, bwZ] = localToWorld(0, -d * 0.5 + 0.45);
@@ -365,15 +411,12 @@ export function build({ dims, group: g, addPort }) {
   const bgaSub = createChamferedBoxGeometry(15.6 * sx, 0.65, 15.6 * sz, 0.1);
   pushGeoToBucket(buckets, 'goldEnig', bgaSub, socX, pcbH + 0.325, socZ);
 
-  // Lower IHS shoulder tier (full footprint)
   const ihsShoulder = createChamferedBoxGeometry(14.8 * sx, 0.85, 14.8 * sz, 0.18);
   pushGeoToBucket(buckets, 'nickelIhs', ihsShoulder, socX, pcbH + 1.05, socZ);
 
-  // Upper raised IHS crown (stepped horizontal ridge across middle, just like real BCM2712)
   const ihsCrown = createChamferedBoxGeometry(14.8 * sx, 0.62, 11.4 * sz, 0.24);
   pushGeoToBucket(buckets, 'nickelIhs', ihsCrown, socX, pcbH + 1.72, socZ);
 
-  // Pin-1 fiducial hole in top-left corner of lower shoulder
   pushGeoToBucket(
     buckets,
     'darkCavity',
@@ -433,7 +476,7 @@ export function build({ dims, group: g, addPort }) {
   rp1Top.position.set(rp1X, pcbH + 1.1, rp1Z);
   g.add(rp1Top);
 
-  // --- 6. WI-FI/BT RF SHIELD CAN (CLEAN BRUSHED METAL ON PI 5) ---
+  // --- 6. WI-FI/BT RF SHIELD CAN ---
   const rfX = toX(13.2);
   const rfZ = toZ(13.4);
   const rfCan = createChamferedBoxGeometry(10.6 * sx, 2.25, 12.0 * sz, 0.28);
@@ -464,7 +507,6 @@ export function build({ dims, group: g, addPort }) {
     ],
   });
 
-  // 4x horizontal power inductors lined up cleanly above DA9091 PMIC (signature Pi 5 detail)
   [8.4, 11.6, 14.8, 18.0].forEach((ix) => {
     addShieldedInductor(buckets, g, toX(ix), pcbH, toZ(35.8), 0, {
       w: 2.75 * sx,
@@ -474,7 +516,6 @@ export function build({ dims, group: g, addPort }) {
     });
   });
 
-  // Authentic 45-degree rotated BCM54213PE GbE PHY between RP1 & Ethernet
   addQfnPackage(buckets, g, {
     x: toX(59.2),
     y: pcbH,
@@ -493,7 +534,6 @@ export function build({ dims, group: g, addPort }) {
     ],
   });
 
-  // Large dark power inductor/diode between FAN header and USB 2.0
   addShieldedInductor(buckets, g, toX(64.8), pcbH, toZ(13.8), 0, {
     w: 3.3 * sx,
     h: 2.2,
@@ -588,10 +628,10 @@ export function build({ dims, group: g, addPort }) {
     pinCount: 22,
   });
 
-  // --- 10. JST-SH MICRO HEADERS (4-PIN FAN TOP-RIGHT, 3-PIN UART, 2-PIN RTC BAT) ---
-  const fanX = toX(66.8);
-  const fanZ = toZ(5.4);
-  addJstShSocket(buckets, { x: fanX, y: pcbH, z: fanZ, pinCount: 4, rotY: Math.PI / 2 });
+  // --- 10. JST-SH MICRO HEADERS (VERTICAL 4-PIN FAN TOP-RIGHT, 3-PIN UART, 2-PIN RTC BAT) ---
+  const fanX = toX(65.2);
+  const fanZ = toZ(6.8);
+  addJstShSocket(buckets, { x: fanX, y: pcbH, z: fanZ, pinCount: 4, rotY: 0, vertical: true });
 
   const uartX = toX(32.8);
   const uartZ = toZ(52.8);
@@ -677,7 +717,7 @@ export function build({ dims, group: g, addPort }) {
     ],
   });
 
-  // --- 13. BOTTOM-EDGE HOLLOW USB-C & DUAL MICRO-HDMI (NO 3.5MM JACK ON PI 5) ---
+  // --- 13. BOTTOM-EDGE HOLLOW USB-C & DUAL MICRO-HDMI ---
   const usbcX = toX(11.2);
   const hdmi0X = toX(26.0);
   const hdmi1X = toX(39.5);
@@ -716,7 +756,7 @@ export function build({ dims, group: g, addPort }) {
   addPort('usb3_top', 'USB 3.0 Top (Blue)', 0x2563eb, [usbPortX, pcbH + 11.2 * sy, usbZ3], [1, 0, 0]);
   addPort('eth', 'Gigabit Ethernet', 0x94a3b8, [usbPortX, pcbH + ethH * 0.5, ethZ], [1, 0, 0]);
 
-  addPort('fan_pwm', '4-Pin PWM Fan Header', 0xf59e0b, [fanX + 1.4, pcbH + 2.4, fanZ], [1, 0, 0], {
+  addPort('fan_pwm', '4-Pin PWM Fan Header', 0xf59e0b, [fanX, pcbH + 3.6, fanZ], [0, 1, 0], {
     kind: 'pwm',
     noIdleSphere: true,
     sphereRadius: 1.25,

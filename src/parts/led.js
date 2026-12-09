@@ -16,87 +16,152 @@ export function build({ dims, group: g, addPort }) {
   const colHex = dims.color || '#ef4444';
   const bodyY = 5.5;
   const rBody = 2.5;
-  const cylH = 5.2;
+  const cylH = 5.1;
 
   const metalMat = new THREE.MeshStandardMaterial({
     color: 0xd8dee6,
-    metalness: 0.9,
+    metalness: 0.92,
+    roughness: 0.16,
+  });
+  const goldWireMat = new THREE.MeshStandardMaterial({
+    color: 0xf0c954,
+    metalness: 0.95,
     roughness: 0.18,
   });
   const posMat = createPinMaterial(getSignalPinColor('VCC_5V'));
   const negMat = createPinMaterial(getSignalPinColor('GND'));
 
-  const anvil = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.2, 0.7), metalMat);
-  anvil.position.set(0.7, bodyY + 1.8, 0);
-  g.add(anvil);
+  // Cathode (+X flat-side) leadframe stem & reflector cup
+  const anvilStem = new THREE.Mesh(new THREE.BoxGeometry(0.45, 2.25, 0.55), metalMat);
+  anvilStem.position.set(0.68, bodyY + 1.15, 0);
+  g.add(anvilStem);
 
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.4, 0.5), metalMat);
-  post.position.set(-0.7, bodyY + 1.6, 0);
-  g.add(post);
+  const cupOuter = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.88, 0.44, 0.72, 16),
+    metalMat
+  );
+  cupOuter.position.set(0.68, bodyY + 2.48, 0);
+  g.add(cupOuter);
 
+  // Anode (-X) leadframe post
+  const anodePost = new THREE.Mesh(new THREE.BoxGeometry(0.44, 2.75, 0.48), metalMat);
+  anodePost.position.set(-0.68, bodyY + 1.38, 0);
+  g.add(anodePost);
+
+  // Tiny square semiconductor die inside reflector cup
   const dieMat = new THREE.MeshStandardMaterial({
     color: colHex,
     emissive: colHex,
-    emissiveIntensity: 1.3,
-    roughness: 0.2,
+    emissiveIntensity: 0.12,
+    roughness: 0.18,
   });
-  const die = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 10), dieMat);
-  die.position.set(0.45, bodyY + 2.8, 0);
+  const die = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.24, 0.46), dieMat);
+  die.position.set(0.68, bodyY + 2.84, 0);
   g.add(die);
 
+  // Fine gold bond wire arching from anode post to die
+  const bondCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.66, bodyY + 2.72, 0),
+    new THREE.Vector3(-0.05, bodyY + 3.45, 0),
+    new THREE.Vector3(0.66, bodyY + 2.94, 0),
+  ]);
+  const bondWire = new THREE.Mesh(
+    new THREE.TubeGeometry(bondCurve, 12, 0.045, 6, false),
+    goldWireMat
+  );
+  g.add(bondWire);
+
+  // Internal blackened soot core shown inside epoxy when LED burns out
+  const charMat = new THREE.MeshStandardMaterial({
+    color: 0x151210,
+    roughness: 0.96,
+    metalness: 0.02,
+    transparent: true,
+    opacity: 0.88,
+  });
+  const charCore = new THREE.Mesh(new THREE.SphereGeometry(1.12, 14, 12), charMat);
+  charCore.position.set(0.15, bodyY + 2.9, 0);
+  charCore.scale.set(1.05, 1.35, 1.0);
+  charCore.visible = false;
+  charCore.raycast = () => {};
+  g.add(charCore);
+
+  // Realistic clear-tinted 5mm epoxy lens
   const epoxyMat = new THREE.MeshPhysicalMaterial({
     color: colHex,
     emissive: colHex,
-    emissiveIntensity: 0.2,
+    emissiveIntensity: 0.02,
     transparent: true,
-    opacity: 0.72,
-    roughness: 0.08,
+    opacity: 0.7,
+    roughness: 0.07,
     metalness: 0.0,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
+    clearcoatRoughness: 0.05,
+    ior: 1.52,
+    reflectivity: 0.9,
     depthWrite: false,
   });
 
+  // Base flange with flat cathode side (+X) & subtle chamfer
   const flangeShape = new THREE.Shape();
-  const rFlange = 2.95;
+  const rFlange = 2.84;
   const flatAngle = Math.acos(2.5 / rFlange);
   flangeShape.absarc(0, 0, rFlange, flatAngle, Math.PI * 2 - flatAngle, false);
   flangeShape.closePath();
-  const rimGeo = new THREE.ExtrudeGeometry(flangeShape, { depth: 1.0, bevelEnabled: false, curveSegments: 24 });
+  const rimGeo = new THREE.ExtrudeGeometry(flangeShape, {
+    depth: 0.88,
+    bevelEnabled: true,
+    bevelThickness: 0.12,
+    bevelSize: 0.12,
+    bevelSegments: 2,
+    curveSegments: 28,
+  });
   rimGeo.rotateX(-Math.PI / 2);
   const rim = new THREE.Mesh(rimGeo, epoxyMat);
-  rim.position.set(0, bodyY, 0);
+  rim.position.set(0, bodyY + 0.12, 0);
   g.add(rim);
 
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(rBody, rBody, cylH, 24), epoxyMat);
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(rBody, rBody, cylH, 28), epoxyMat);
   barrel.position.set(0, bodyY + 1.0 + cylH / 2, 0);
   g.add(barrel);
 
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(rBody, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    new THREE.SphereGeometry(rBody, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.5),
     epoxyMat
   );
   dome.position.set(0, bodyY + 1.0 + cylH, 0);
   g.add(dome);
 
+  // Real physical PointLight source driven by forward current / resistance up to burnout
+  const ledLight = new THREE.PointLight(colHex, 0, 110, 1.35);
+  ledLight.position.set(0, bodyY + 4.3, 0);
+  ledLight.castShadow = false;
+  ledLight.visible = false;
+  g.add(ledLight);
+
+  g.userData.ledDieMat = dieMat;
+  g.userData.ledEpoxyMat = epoxyMat;
+  g.userData.ledCharCore = charCore;
+  g.userData.ledLight = ledLight;
+
   const half = span / 2;
   const leftPts = [
-    [-1.27, bodyY + 0.4, 0],
-    [-1.27, bodyY - 0.6, 0],
+    [-0.68, bodyY + 0.4, 0],
+    [-0.68, bodyY - 0.6, 0],
     [-half, 3.8, 0],
     [-half, 0.0, 0],
   ];
   if (lift > 0.05) leftPts.push([-half, -lift, 0]);
-  g.add(buildBentLead(leftPts, 0.26, posMat));
+  g.add(buildBentLead(leftPts, 0.25, posMat));
 
   const rightPts = [
-    [1.27, bodyY + 0.4, 0],
-    [1.27, bodyY - 0.6, 0],
+    [0.68, bodyY + 0.4, 0],
+    [0.68, bodyY - 0.6, 0],
     [half, 3.8, 0],
     [half, 0.0, 0],
   ];
   if (lift > 0.05) rightPts.push([half, -lift, 0]);
-  g.add(buildBentLead(rightPts, 0.26, negMat));
+  g.add(buildBentLead(rightPts, 0.25, negMat));
 
   addPort('anode', 'Anode (+)', 0xef4444, [-half, 4.0, 0], [0, -1, 0], {
     kind: 'dupont',

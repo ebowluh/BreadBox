@@ -6,18 +6,23 @@ export const meta = {
   label: '6×6mm Tactile Push Button',
   defaultName: 'Tactile Button',
   defaultMount: 'base',
-  dims: { w: 6.2, d: 7.8, h: 9.2 },
+  dims: { w: 6.2, d: 7.8, h: 9.2, latched: false },
 };
 
 export function build({ dims, group: g, addPort }) {
   const lift = Math.max(0, dims?.pinLift ?? dims?.bbMount?.liftY ?? 0);
+  const isPressed = Boolean(dims?.pressed || dims?.latched);
   const baseY = 4.0;
   const metalMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.85, roughness: 0.25 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.55 });
+  const plungerMat = new THREE.MeshStandardMaterial({
+    color: isPressed ? 0x22c55e : 0x16181d,
+    emissive: isPressed ? 0x166534 : 0x000000,
+    emissiveIntensity: isPressed ? 0.35 : 0,
+    roughness: 0.45,
+  });
 
-  // Black housing body
   addBox(g, 6.0, 3.2, 6.0, 0x181a1f, 0, baseY + 1.6, 0, { roughness: 0.5 });
-  // Brushed metal retainer top plate + 4 corner rivets
   addBox(g, 6.1, 0.5, 6.1, 0xd4d4d8, 0, baseY + 3.25, 0, { metalness: 0.85, roughness: 0.24 });
 
   [-2.2, 2.2].forEach((rx) => {
@@ -28,12 +33,12 @@ export function build({ dims, group: g, addPort }) {
     });
   });
 
-  // Round black plunger actuator
-  const plunger = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 2.0, 20), darkMat);
-  plunger.position.set(0, baseY + 4.3, 0);
+  // Round plunger actuator (depresses -0.65mm when pressed/latched)
+  const plunger = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 2.0, 20), plungerMat);
+  plunger.position.set(0, baseY + (isPressed ? 3.65 : 4.3), 0);
+  plunger.userData.isInteractiveTact = true;
   g.add(plunger);
 
-  // 4 Gull-wing legs spaced 5.08mm in X (2 pitches) and 7.62mm in Z (3 pitches)
   const legX = 2.54;
   const legZ = 3.81;
   const pinH = 4.5 + lift;
@@ -49,7 +54,6 @@ export function build({ dims, group: g, addPort }) {
     });
   });
 
-  // All 4 physical pins functional (-Z pair = Side A, +Z pair = Side B)
   addPort('sw_1a', 'Pin 1A (Side A)', 0x94a3b8, [-legX, baseY + 0.6, -legZ], [0, 1, 0], {
     kind: 'dupont',
     noIdleSphere: true,

@@ -40,6 +40,14 @@ export const appState = {
   cablesDirty: false,
   draggingWaypointMesh: null,
 
+  // Live DC Circuit & Fiber-Optic X-Ray Flow Simulation
+  simPowerEnabled: true,
+  simXrayEnabled: true,
+  simFlowMode: 'conventional', // 'conventional' (+ -> -) | 'electron' (- -> +)
+  simProtectedMode: false, // Bench PSU current-limit protection (prevents permanent fry)
+  simDirty: true,
+  simResult: null,
+
   clipboardPartData: null,
   pasteCount: 0,
 

@@ -9,7 +9,7 @@ export const CONNECTOR_LABELS = {
   microhdmi: 'Micro-HDMI',
   trs35: '3.5mm Aux',
   dupont: 'DuPont / Breadboard Pin',
-  pwm: '3-Pin PWM',
+  pwm: 'PWM Fan Header',
   spk_wire: 'Speaker / JST 2-Pin',
   jst4: '4-Pin JST 1.25mm',
   sma: 'SMA / RP-SMA Coax',
@@ -480,6 +480,16 @@ export const CABLE_TYPES = {
   },
 
   // --- PWM & Speaker ---
+  pwm_4pin: {
+    label: '4-Pin JST-SH PWM Fan Cable',
+    fromKind: 'pwm',
+    toKind: 'pwm',
+    color: 0xfacc15,
+    plugColor: 0xf1f5f9,
+    radius: 0.85,
+    plugLength: 6.5,
+    plugStyle: 'pwm_4pin',
+  },
   pwm: {
     label: '3-Pin PWM Fan Wire',
     fromKind: 'pwm',
@@ -584,7 +594,7 @@ export function plugStyleForKind(kind, fallback = null) {
   if (kind === 'hdmi') return 'hdmi';
   if (kind === 'trs35') return 'trs35';
   if (kind === 'dupont') return 'dupont';
-  if (kind === 'pwm') return 'pwm';
+  if (kind === 'pwm') return fallback === 'pwm_4pin' ? 'pwm_4pin' : 'pwm';
   if (kind === 'spk_wire') return 'spk_wire';
   if (kind === 'jst4') return 'jst4';
   if (kind === 'sma') return 'sma';

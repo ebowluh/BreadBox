@@ -206,26 +206,22 @@ function buildHollowJstSocket(parent, x, y, z, pinCount, dirZ, whiteMat, darkMat
   const grp = new THREE.Group();
   grp.position.set(x, y, z);
 
-  // Back wall (towards board interior, -dirZ)
   const back = new THREE.Mesh(new THREE.BoxGeometry(sockW, sockH, wallT), whiteMat);
   back.position.set(0, 0, -dirZ * (sockD / 2 - wallT / 2));
   grp.add(back);
 
-  // Top & bottom shroud walls
   const top = new THREE.Mesh(new THREE.BoxGeometry(sockW, wallT, sockD), whiteMat);
   top.position.set(0, sockH / 2 - wallT / 2, 0);
   const bot = new THREE.Mesh(new THREE.BoxGeometry(sockW, wallT, sockD), whiteMat);
   bot.position.set(0, -sockH / 2 + wallT / 2, 0);
   grp.add(top, bot);
 
-  // Left & right shroud walls
   const left = new THREE.Mesh(new THREE.BoxGeometry(wallT, sockH, sockD), whiteMat);
   left.position.set(-sockW / 2 + wallT / 2, 0, 0);
   const right = new THREE.Mesh(new THREE.BoxGeometry(wallT, sockH, sockD), whiteMat);
   right.position.set(sockW / 2 - wallT / 2, 0, 0);
   grp.add(left, right);
 
-  // Dark inner recess
   const cavity = new THREE.Mesh(
     new THREE.BoxGeometry(sockW - wallT * 2, sockH - wallT * 2, 0.4),
     darkMat
@@ -233,7 +229,6 @@ function buildHollowJstSocket(parent, x, y, z, pinCount, dirZ, whiteMat, darkMat
   cavity.position.set(0, 0, -dirZ * (sockD / 2 - wallT - 0.2));
   grp.add(cavity);
 
-  // Real visible internal 1.25mm metal pins inside the JST socket!
   const pinLen = sockD - wallT - 0.6;
   for (let i = 0; i < pinCount; i++) {
     const px = (i - (pinCount - 1) / 2) * pitch;
@@ -257,7 +252,6 @@ export function build({ dims, group: g, addPort }) {
   const steelMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.88, roughness: 0.2 });
   const whiteJstMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.45 });
 
-  // 1. Yellow PCB Body
   const pcbGeo = buildRoundedPlateWithHoles({
     width: w,
     depth: d,
@@ -273,7 +267,6 @@ export function build({ dims, group: g, addPort }) {
     )
   );
 
-  // Back PCB texture (underside of pcbY)
   const backPlane = new THREE.PlaneGeometry(w - 0.6, d - 0.6);
   backPlane.rotateX(Math.PI / 2);
   backPlane.rotateY(Math.PI);
@@ -284,7 +277,6 @@ export function build({ dims, group: g, addPort }) {
   backFace.position.set(0, pcbY - 0.03, 0);
   g.add(backFace);
 
-  // 4 Corner M3 Mounting Pads + Holes
   [
     [-w / 2 + 3.6, -d / 2 + 3.6],
     [w / 2 - 3.6, -d / 2 + 3.6],
@@ -299,7 +291,6 @@ export function build({ dims, group: g, addPort }) {
     g.add(hole);
   });
 
-  // 2. Front 2.8" Display Module (+Y side)
   const panelW = 69.5 * sx;
   const panelD = 48.2 * sz;
   const panelH = Math.max(2.6, h - (pcbY + pcbH));
@@ -316,22 +307,21 @@ export function build({ dims, group: g, addPort }) {
   const scrGeo = new THREE.PlaneGeometry(panelW - 7.5, panelD - 5.5);
   scrGeo.rotateX(-Math.PI / 2);
   const scrTex = createCydScreenTexture();
-  const scrMesh = new THREE.Mesh(
-    scrGeo,
-    new THREE.MeshStandardMaterial({
-      map: scrTex,
-      emissiveMap: scrTex,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.42,
-      roughness: 0.16,
-    })
-  );
+  const screenMat = new THREE.MeshStandardMaterial({
+    map: scrTex,
+    emissiveMap: scrTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.42,
+    roughness: 0.16,
+  });
+  screenMat.userData.nominalEmissive = 0.42;
+  const scrMesh = new THREE.Mesh(scrGeo, screenMat);
   scrMesh.position.set(panelX - 0.6, pcbY + pcbH + panelH + 0.06, 0);
   g.add(scrMesh);
+  g.userData.screenMat = screenMat;
 
   addBox(g, 5.2, 0.25, 19.0 * sz, 0x111317, w / 2 + 2.3, pcbY + pcbH + 0.3, 0, { roughness: 0.55 });
 
-  // 3. Rear ESP32-WROOM-32E Module & Components (underside -Y)
   const espW = 25.5 * sx;
   const espD = 18.0 * sz;
   const espX = w / 2 - 14.5 * sx;
@@ -363,7 +353,6 @@ export function build({ dims, group: g, addPort }) {
     addBox(g, iw * sx, 1.2, id * sz, 0x181a1f, ix * sx, pcbY - 0.6, iz * sz, { roughness: 0.45 });
   });
 
-  // Left-edge USB-C Port + RESET & BOOT buttons
   const usbcY = pcbY - 1.5;
   addBox(g, 7.6, 3.0, 8.8, 0xd8dee6, -w / 2 + 2.8, usbcY, 0, { metalness: 0.88, roughness: 0.2 });
   addBox(g, 0.8, 1.8, 7.2, 0x090b0f, -w / 2 - 0.8, usbcY, 0);
@@ -373,7 +362,6 @@ export function build({ dims, group: g, addPort }) {
     addBox(g, 2.0, 2.1, 2.0, 0x181a1f, -w / 2 + 5.2, pcbY - 1.1, bz);
   });
 
-  // 4. Hollow JST 1.25mm Connectors with Visible Internal Metal Pins
   const jstSpecs = [
     { x: -17.0 * sx, z: 21.5 * sz, pins: 2, dirZ: 1 },
     { x: -4.0 * sx, z: 21.5 * sz, pins: 4, dirZ: 1 },
@@ -385,7 +373,6 @@ export function build({ dims, group: g, addPort }) {
     buildHollowJstSocket(g, j.x, pcbY - 1.6, j.z, j.pins, j.dirZ, whiteJstMat, darkMat, steelMat);
   });
 
-  // 5. Connectable Ports (with full 4-pin breakout metadata on JST4 sockets)
   addPort('usbc_pwr', 'USB-C Power & Data', 0xef4444, [-w / 2 - 1.0, usbcY, 0], [-1, 0, 0], {
     kind: 'usbc',
     pinMeta: { signal: 'USB_POWER_DATA', voltage: 5.0 },

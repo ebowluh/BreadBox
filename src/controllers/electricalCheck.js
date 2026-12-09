@@ -130,8 +130,36 @@ export function runElectricalCheck() {
   const { placedParts, partsById, cableManager } = appState;
   const findings = [];
 
+  // Live DC Solver faults (fried parts, brownouts, thermal overloads)
+  placedParts.forEach((part) => {
+    if (part.isHidden || part.isCasePart) return;
+    const sim = part._sim;
+    if (sim?.fried) {
+      findings.push({
+        level: 'err',
+        title: `Fried Component: ${part.name}`,
+        desc: sim.fryReason || 'Damaged by overvoltage or overcurrent. Fix wiring and click Replace Fried Parts.',
+        part,
+      });
+    } else if (sim?.brownout) {
+      findings.push({
+        level: 'warn',
+        title: `Brownout / Undervoltage: ${part.name}`,
+        desc: `Receiving ${sim.voltage.toFixed(2)}V (insufficient for full operation; check battery switch, sag, or series resistance).`,
+        part,
+      });
+    } else if (sim && sim.thermal > 0.75) {
+      findings.push({
+        level: 'warn',
+        title: `High Thermal Load: ${part.name}`,
+        desc: `Dissipating ${(sim.watts).toFixed(2)}W (${Math.round(sim.thermal * 100)}% of limit).`,
+        part,
+      });
+    }
+  });
+
   const uf = createUnionFind();
-  const activePorts = new Map(); // nodeKey -> { part, port }
+  const activePorts = new Map();
   const activePartsSet = new Set();
 
   function registerPortNode(part, portId) {
@@ -144,7 +172,6 @@ export function runElectricalCheck() {
     activePartsSet.add(part);
   }
 
-  // 1. Breadboard-plugged components
   placedParts.forEach((part) => {
     if (part.isHidden || part.isCasePart) return;
     const m = part.dims?.bbMount;
@@ -160,7 +187,6 @@ export function runElectricalCheck() {
     });
   });
 
-  // 2. Single-conductor cables (DuPont / breadboard wires)
   cableManager.cables.forEach((c) => {
     if (!isSingleConductorCable(c)) return;
     const pA = partsById.get(c.fromPartId);
@@ -175,15 +201,13 @@ export function runElectricalCheck() {
     if (nA && nB) uf.union(nA, nB);
   });
 
-  // Group active ports by electrical net root
-  const nets = new Map(); // root -> classifiedPort[]
+  const nets = new Map();
   for (const [nodeKey, entry] of activePorts.entries()) {
     const root = uf.find(nodeKey);
     if (!nets.has(root)) nets.set(root, []);
     nets.get(root).push(classifyPort(entry.part, entry.port));
   }
 
-  // 3. Per-net checks: Power-to-GND shorts, 5V-to-3.3V rails, 5V into 3.3V pins
   const netInfoMap = new Map();
   for (const [root, items] of nets.entries()) {
     const gndItems = items.filter((i) => i.isGnd);
@@ -225,7 +249,6 @@ export function runElectricalCheck() {
     }
   }
 
-  // 4. Shorted 2-pin components & LED polarity / resistor checks
   const twoPinTypes = new Set(['led', 'resistor', 'capacitor', 'ceramic_cap', 'buzzer']);
   placedParts.forEach((part) => {
     if (part.isHidden || !twoPinTypes.has(part.type)) return;
@@ -278,7 +301,6 @@ export function runElectricalCheck() {
     }
   });
 
-  // 5. Missing Shared Ground check across interconnected modules
   const gndUf = createUnionFind();
   const interactionUf = createUnionFind();
 
@@ -287,7 +309,6 @@ export function runElectricalCheck() {
     gndUf.union(`net:${root}`, `net:${root}`);
   }
 
-  // Multi-conductor cables (USB, HDMI, JST4, etc.) carry a shared ground reference between endpoints
   cableManager.cables.forEach((c) => {
     if (c.freeEndGroup || !c.fromPartId || !c.toPartId) return;
     const pA = partsById.get(c.fromPartId);
@@ -299,7 +320,6 @@ export function runElectricalCheck() {
     }
   });
 
-  // Single-conductor nets connect parts into an electrical interaction group
   for (const [root, items] of nets.entries()) {
     if (items.length < 2) continue;
     const firstNonGnd = items.find((i) => !i.isGnd);
@@ -321,7 +341,6 @@ export function runElectricalCheck() {
     (p) => !p.isHidden && ACTIVE_MODULE_TYPES.has(p.type) && activePartsSet.has(p)
   );
 
-  // Pairwise check interacting active modules that both have GND pins but no common ground domain
   const reportedGndPairs = new Set();
   for (let i = 0; i < activeModules.length; i++) {
     const a = activeModules[i];

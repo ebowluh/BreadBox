@@ -1,4 +1,4 @@
-/* BREADBOX_ATLAS.txt */
+
 BREADBOX — CODEBASE ATLAS & AI HANDOFF GUIDE
 
 
@@ -15,8 +15,10 @@ _server.bat + SETUP.bat + _setup.ps1).
 1.  AI OPERATING PROTOCOL (READ FIRST)
 
 1.  DO NOT GUESS UNSEEN CODE. When the user gives you a task or bug report:
-      - Read this file (especially Sections 4, 8, and 9) to identify the exact
-        1–4 focused files involved.
+      - Read this file (especially Sections 4, 5, 8, and 9) to identify ALL
+        focused files involved upfront (including Inspector UI, Fit Check
+        exemptions, cable/plug styles, and shared material keys) before
+        requesting files so you avoid multi-round follow-up file requests.
       - Ask the user to paste ONLY those specific files before writing code
         (unless the task is purely planning/architecture).
 2.  RESPECT EXISTING ARCHITECTURE. Follow all rules in Sections 3–8.
@@ -57,10 +59,13 @@ Storage priority: Pure local-device persistence in ./breadbox_data/ and
 
 Planned / Future Directions (do not break existing hooks for these):
 
-  - Electrical & Circuit Validation: Union-Find netlist tracing, short-circuit
-    warnings, 5V-into-3.3V checks, LED polarity/resistor checks, and missing
-    shared ground warnings live in src/controllers/electricalCheck.js; future
-    power-budget & current-draw simulation can build directly onto it.
+  - Electrical & Circuit Validation + Live DC Simulation: Static Union-Find
+    netlist tracing, short-circuit warnings, 5V-into-3.3V checks, LED polarity/
+    resistor checks, and missing shared ground warnings live in
+    src/controllers/electricalCheck.js; real-time Modified Nodal Analysis DC
+    simulation, voltage sag/brownouts, thermal/magic-smoke frying, stencil-
+    clipped X-ray cable cores, and breadboard copper-rail current flow live in
+    src/core/circuitSim.js (facade over src/core/sim/*).
   - Physical Fit & Lid-Close Checks: Enclosure clearance + part-vs-part 3D
     overlap checks live in src/controllers/fitBomPanel.js.
   - Export & Manufacturing: BOM (Bill of Materials) export (CSV/TXT already in
@@ -113,14 +118,16 @@ also serves as an @import barrel):
      items exist, lock indicator on selection/case-gated pinned controls)
      spanning between docks above #viewport-wrap, Outliner (with multi-select
      primary/secondary highlights), vertical-tabbed Inspector (with curated
-     pin buttons, inline Rotation Reset 0°, Multi-Selection align panel, cable
-     endpoint cards & color swatches), viewport tool rail/axis triad, status
-     bar, breadboard socket lock badge, and Fit Check rows.
-  5. styles/overlays.css: Viewport drop hint, tooltips, banners, port cable
-     popup, top-right notification stack (.df-notify-stack / .df-notify-card,
-     gliding between top: 14px and body.is-topbar-open top: 52px over 0.42s),
-     context menu, Case modal, Saved Projects modal, and reusable in-app
-     confirmation/alert/prompt dialog (.dialog-modal-card).
+     pin buttons, inline Rotation Reset 0°, Multi-Selection align panel,
+     live telemetry badge .sim-telemetry-box, Watt legend .sim-watt-legend,
+     cable endpoint cards & color swatches), viewport tool rail/axis triad,
+     status bar, breadboard socket lock badge, and Fit Check rows.
+  5. styles/overlays.css: Viewport drop hint, tooltips (incl. live hover
+     multimeter probe sizing), banners, port cable popup, top-right
+     notification stack (.df-notify-stack / .df-notify-card, gliding between
+     top: 14px and body.is-topbar-open top: 52px over 0.42s), context menu,
+     Case modal, Saved Projects modal, and reusable in-app confirmation/alert/
+     prompt dialog (.dialog-modal-card).
   6. styles/settings.css: #view-settings 44px #settingsSubbar (search filter,
      device save status badge, Reset to Defaults), left category navigation
      sidebar, scrollable main settings sections, surface theme swatch cards,
@@ -287,6 +294,45 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
     signal colors across Workbench and Home 3D Showcase. Case enclosures remain
     locked to real-world preset dimensions in Workbench (no parametric case
     resizing).
+    Supports Live DC Circuit & X-Ray Flow Simulation (`src/core/circuitSim.js`
+    -> `src/core/sim/*`):
+      - Viewport Tool Rail `#btnRailPowerSim` & `#btnRailXrayFlow` plus Scene/Tools
+        controls toggle Live DC Simulation, X-Ray Wire/Breadboard flow, Flow
+        Direction (`conventional` + -> - vs `electron` - -> +), Bench PSU
+        Current-Limit protection, and one-click Replace Fried Parts.
+      - Cables and breadboards stay 100% normal and opaque (`transparent: false`,
+        `opacity: 1.0`, `depthWrite: true`). Using WebGL stencil tagging
+        (`stencil: true` on the renderer, `stencilRef = 1` on opaque cables,
+        `stencilRef = 2` on opaque breadboards, and `depthTest: false` + matching
+        `EqualStencilFunc` on flow shader cores), directional dotted electricity
+        flows visibly through cable jackets and breadboard shells without
+        making them transparent, while unrelated parts in front still occlude
+        them properly. Pulse speed scales with Volts and core color encodes
+        Watts (static muted sand at 0 A open potential -> sage <0.08W ->
+        greenish-yellow ~1–3W -> warm gold/orange ~5–15W -> crimson fault/
+        overload).
+      - Breadboards contain realistic internal copper power bus bars and 5-hole
+        terminal strips (`breadboard.js`) that animate Kirchhoff-accurate dotted
+        X-ray current lines between active plugged-in holes/pins right through
+        the normal opaque faceplate. `getBreadboardHit()` in
+        `breadboardPlacement.js` checks occlusion against visible parts, cable
+        tubes/plug boots, and free ends so hovering or clicking a wire over a
+        breadboard targets the wire instead of the hole behind it.
+      - Electronic components respond live: LEDs (`led.js`) emit real physical
+        `THREE.PointLight` illumination + internal die & epoxy scatter (without
+        cartoony outer halo spheres) scaling smoothly from dim to intense
+        overdrive with forward current/resistance—and on overcurrent or reverse
+        breakdown, show an internal blackened soot core (`ledCharCore`) through
+        a smoked epoxy dome with soft radial `THREE.Sprite` smoke plumes;
+        resistors drop downstream voltage/current and thermally tint/char above
+        1/4W (0.25W), rocker switches (`switch.js`) and tactile buttons
+        (`tactswitch.js`) + battery outputs toggle live in 3D or Inspector,
+        10kΩ trim pots (`potentiometer.js`) divide/limit live via wiper slider,
+        2N2222 BJTs switch collector loads, capacitors produce RC charge/discharge
+        pulses, buzzers emit acoustic rings, fans (`heatsink`/`pi5Cooler`) spin
+        proportionally to voltage, and displays (`oled`/`cyd`/`lcd5`/`lcd7`)
+        light up/dim on brownout. Hovering wires/parts shows a live multimeter
+        probe readout (`V · mA · W`) in `#portTooltip`.
     Supports Shift+Click multi-select in 3D or Outliner with multi-part gizmo
     move dragging, Align X / Align Z / Align Y / Reset Rot 0° / Drop Floor /
     Delete All (#multiSelectPanel), multi-unit 3D Measure tool (mm / cm / in),
@@ -350,7 +396,9 @@ Hard Visual & Layout Bans:
     crisp 1px borders.
   - NO decorative gradients, gradient borders, gradient text, or coloured glows
     on UI panels/buttons (only exception: the BreadBox hero & topbar wordmarks
-    use an explicit user-requested animated accent-to-taupe gradient clip).
+    use an explicit user-requested animated accent-to-taupe gradient clip, and
+    the Tools Live Power Watt legend bar `.sim-watt-bar` mapping physical 3D
+    Watt color progression).
   - NO oversized rounded corners (20px+) or pill buttons everywhere (999px).
     Keep control radius 4–8px (10px max on landing logo frame).
   - NO dramatic shadows (box-shadow: 0 2px 8px rgba(0,0,0,0.08) max).
@@ -370,7 +418,8 @@ Hard Visual & Layout Bans:
   - Circular-Import Avoidance (appState.actions): Top-level controllers do NOT
     import each other directly. During boot (src/main.js), each controller
     registers its public functions onto appState.actions (in src/core/state.js).
-    Leaf core modules (appData.js, settings.js) never import controllers.
+    Leaf core modules (appData.js, settings.js, src/core/sim/circuitModels.js)
+    never import controllers.
   - Pure Local Device Persistence (./breadbox_data/ — ZERO localStorage):
       - All application data persists on disk inside ./breadbox_data/ via
         server.py (/api/appdata/<key>) and src/core/appData.js:
@@ -378,7 +427,7 @@ Hard Visual & Layout Bans:
           - preferences.json: favoriteParts & pinnedOptions
           - session.json: live workspace snapshot (lastView, projectName,
             projectFilename, full workbench build, camera position/target/mode/
-            flySpeed, selection, dock/tab/splitter/wire/gizmo/measure/shop/home
+            flySpeed, selection, docks/tab/splitter/wire/gizmo/measure/shop/home
             UI state)
           - server_config.json: configured TCP port for server.py & _server.bat
       - src/main.js wraps startup in async boot(), awaits loadAllAppData(),
@@ -399,6 +448,10 @@ Hard Visual & Layout Bans:
         `roughnessMap`, `metalnessMap`, `emissiveMap`) marked
         `userData.shared === true` so `partThumbnails.js` or part deletions do
         not destroy shared GPU assets.
+      - Dynamic per-cable `ShaderMaterial` cores & cloned opaque stencil-tagged
+        materials in `cableRouting.js` MUST carry `userData.disposeMaterial = true`
+        so `clearCableGroup()` disposes them cleanly without touching
+        `cable.tubeMat` or `sharedPlugMats`.
   - Synchronous HTML View Injection (src/views/*.js):
       - index.html contains only #app > #topbar + #viewStage skeletons, then
         loads 7 classic synchronous IIFE scripts BEFORE <script type="module"
@@ -420,6 +473,9 @@ Hard Visual & Layout Bans:
   - Facade Entrypoints & Sub-Module Boundaries (Do Not Break Public Exports):
       - src/main.js imports ONLY the top-level controller/class entrypoints. Keep
         original filenames and public exports intact:
+          - circuitSim.js -> facade re-exporting public simulation, shader,
+            and solver APIs from src/core/sim/{circuitModels,circuitSolver,
+            circuitTelemetry,circuitVisuals}.js.
           - uiPanels.js -> initUiPanels() (initializes notifications.js,
             cableInspectorPanel.js, caseSettingsPanel.js, fitBomPanel.js,
             pinnedBar.js; all register onto appState.actions).
@@ -483,17 +539,61 @@ Adding a Part (src/parts/<part>.js + register in src/parts/index.js):
       - Add Three.js meshes to group (visualGroup).
       - Use shared helpers in `src/parts/materials/pbrTextures.js`,
         `src/parts/connectors.js`, `src/parts/smdParts.js`, and
-        `createGeoBucketStore` / `flushGeoBuckets` in `src/parts/helpers.js`
-        to keep hyper-realistic hardware parts fast and visually consistent.
+        `src/parts/helpers.js` (`addBox`, `createChamferedBoxGeometry`,
+        `mergeGeometryList`, `createGeoBucketStore`, `pushGeoToBucket`,
+        `flushGeoBuckets`, `roundRectPath`, `buildRoundedSquareFaceWithHole`,
+        `buildMountingEarGeometry`) to keep hyper-realistic hardware parts fast
+        and visually consistent.
+      - Exact keys in `getSharedPartMaterials()` (pbrTextures.js):
+        `steelBrushed`, `steelInner`, `nickelIhs`, `pinSilver`, `goldEnig`,
+        `solderHasl`, `fr4Edge`, `pcbBaseGreen`, `pbtBlack`, `darkCavity`,
+        `icEpoxy`, `ferriteCore`, `mlccCeramic`, `resistorFilm`, `ceramicWhite`,
+        `fpcCream`, `fpcLatch`, `usb3Blue`, `usb2Black`. (Any custom shared
+        materials/textures created via `createBrushedMetalMaps` /
+        `createMicroGranularRoughnessMaps` must have `userData.shared = true`
+        so `disposeObject()` preserves them.)
       - addPort(portId, label, colorHex, [x, y, z], [dx, dy, dz], optsOrKind)
         where optsOrKind is a string kind OR { kind, sphereRadius, noIdleSphere,
-        neverShowSphere, hitRadius, hitLength, hitOffsetY, pinMeta }.
+        neverShowSphere, hitRadius, hitLength, hitOffsetY, pinMeta }. Setting
+        `pinMeta: { solderedLead: true }` lets `cableRouting.js` omit the
+        endpoint plug stub on captive wires (e.g., `pwm_4pin` fan exit).
       - setCuttableMesh(mesh) registers an acrylic pane with
         mesh.userData.cutSurface.
+      - Live electrical visual hooks on `group.userData` (all optional):
+        `ledDieMat` / `ledEpoxyMat` / `ledCharCore` / `ledLight`,
+        `resistorBodyMat`, `buzzerBodyGroup` / `buzzerRings`, `potRotor`,
+        `coolerImpeller`, `screenMat` (with `userData.nominalEmissive`), and
+        interactive 3D hit tags (`isInteractiveSwitch`, `isInteractiveTact`,
+        `isInteractivePowerBank`).
+  - Checklist when a new part ALSO needs snapping/helper buttons, animations,
+    custom cables, or Fit Check collision exemptions:
+      1. Helper UI, power checks & animations: `src/views/workbenchInspector.js`
+         + `src/controllers/partsInspector.js` (`getHardwareSummaryLabel` +
+         `updateInspectorValues`) + `src/controllers/partHelpers.js` (register
+         `updatePartAnimations(dt)` on `appState.actions` if animated; `main.js`
+         invokes `appState.actions.updatePartAnimations?.(dt)` each frame) +
+         `src/core/sim/circuitModels.js` (`MODULE_LOAD_PROFILES` if active
+         load/source).
+      2. Fit Check exemptions / electrical checks:
+         `src/controllers/fitBomPanel.js` (e.g., `heatsink`+`pi4` and
+         `pi5_cooler`+`pi5` are exempt from 3D bounding-box overlap errors) +
+         `src/controllers/electricalCheck.js` (`ACTIVE_MODULE_TYPES` &
+         `isSingleConductorCable`).
+      3. New cable types or plug styles: `src/cables/cableCatalog.js` +
+         `src/cables/stubMeshes.js` (`buildPlugStub` / `createSharedPlugMaterials`) +
+         `src/cables/freeEndMeshes.js` (`buildFreeEndMesh`) +
+         `src/cables/cableRouting.js` (multi-strand ribbons, internal X-ray
+         cores & plug seating).
 
 Valid Port kind Values (src/cables/cableCatalog.js): usbc, usba, microusb, hdmi,
 microhdmi, trs35, dupont, pwm, spk_wire, jst4, sma, barrel_dc, header_2x4,
 generic.
+
+Valid Plug Styles (`plugStyle` in cableCatalog.js -> stubMeshes.js / freeEndMeshes.js):
+usba, usbc, microusb, hdmi, microhdmi, trs35, dupont, pwm, pwm_4pin (compact
+4-pin white JST-SH w/ Black/Red/Blue/Yellow wire collars + 4 parallel thin
+colored strands in `cableRouting.js`), spk_wire, jst4, sma, barrel_dc,
+header_2x4.
 
 Breadboards & PLUG_RULES (src/controllers/breadboardPlugRules.js, re-exported
 from src/controllers/breadboardController.js):
@@ -517,8 +617,8 @@ normalizes both { type } and legacy { type, qty } tray entries into deduplicated
 reusable { type } entries—Parts Tray has no quantity limits.)
 
   - Part entry: { id, type, name, mountTarget, dims: { w, d, h, ...holes?,
-    ...customPorts?, ...bbMount?, ...caseConfig? }, position: [x,y,z], rotation:
-    [rx,ry,rz] }
+    ...customPorts?, ...bbMount?, ...caseConfig?, ...poweredOn?, ...latched?,
+    ...wiper?, ...gpioHighPorts? }, position: [x,y,z], rotation: [rx,ry,rz] }
   - bbMount entry: { breadboardId, mode: 'two_hole'|'footprint', flipped,
     rotSteps, centerX, centerZ, yaw, pinYOffset, liftY, pins: [{ portId, holeId,
     netId }] }
@@ -560,21 +660,36 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     Undo, Ctrl/Cmd+Y or Ctrl/Cmd+Shift+Z Redo, Del/Backspace Delete selected
     part(s)/cable.
   - Mouse: Left-click / Shift+Left-click select / click ports & breadboard
-    holes to wire; Right-click context menus (part, port, cable, viewport);
-    Drag from Parts Tray or Favorites tab into 3D.
+    holes to wire / click interactive rocker switches, tactile push buttons,
+    or battery power buttons in Live Power mode; Hover cables/ports/parts for
+    live multimeter readout; Right-click context menus (part, port, cable,
+    viewport); Drag from Parts Tray or Favorites tab into 3D.
   - Debug Console: F9 or ` (outside text inputs).
 
-8.  QUICK ROUTING TABLE (TASK -> EXACT 1–4 FILES TO REQUEST)
+8.  QUICK ROUTING TABLE (TASK -> EXACT FILES TO REQUEST)
 
   - Disk persistence / ./breadbox_data/ / live session restore: ->
     src/core/appData.js, src/core/persistence.js, src/main.js, server.py
+  - Live DC circuit solver, electrical models, telemetry, brownouts, frying/
+    sprite smoke, watt color ramp, X-ray stencil flow shader, LED PointLight: ->
+    src/core/circuitSim.js, src/core/sim/circuitModels.js,
+    src/core/sim/circuitSolver.js, src/core/sim/circuitTelemetry.js,
+    src/core/sim/circuitVisuals.js, src/core/state.js, src/main.js
   - Settings page, theme presets, graphics quality, localhost port, updates,
     custom keybindings, or reset defaults: -> src/core/settings.js,
     src/views/settingsView.js, src/controllers/settingsController.js,
     styles/settings.css
-  - Add a new 3D hardware part: -> src/parts/index.js,
-    src/parts/PartInstance.js, src/parts/helpers.js, src/parts/pinColors.js (+
-    src/parts/connectors.js, src/parts/smdParts.js, or 1 similar part file)
+  - Add a new 3D hardware part (standalone): -> src/parts/index.js,
+    src/parts/PartInstance.js, src/parts/helpers.js,
+    src/parts/materials/pbrTextures.js (+ 1 similar part file if needed)
+  - Add a new 3D hardware part WITH snap/helper buttons, animations, custom
+    plug/cable, electrical profile, or Fit Check exemption: -> ALSO request
+    src/views/workbenchInspector.js, src/controllers/partsInspector.js,
+    src/controllers/partHelpers.js, src/controllers/fitBomPanel.js,
+    src/core/sim/circuitModels.js (+ src/main.js if animated; +
+    src/cables/cableCatalog.js, src/cables/stubMeshes.js,
+    src/cables/freeEndMeshes.js, src/cables/cableRouting.js if adding a cable/
+    plug style)
   - Shared PBR materials, Sobel normal-map generation, transparent laser decals,
     hollow connectors, or SMD package builders: ->
     src/parts/materials/pbrTextures.js, src/parts/connectors.js,
@@ -593,17 +708,20 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     definitions): -> src/controllers/pinnedBar.js,
     src/views/workbenchViewport.js, src/views/workbenchInspector.js,
     styles/workbench.css
+  - Breadboard internal copper rails & X-ray copper strip flow: ->
+    src/parts/breadboard.js, src/core/sim/circuitVisuals.js
   - Breadboard plug rules / add a new pluggable IC or component footprint: ->
     src/controllers/breadboardPlugRules.js, src/parts/breadboard.js
-  - Breadboard hole occupancy, seating math, or Y-lift behavior: ->
+  - Breadboard hole occupancy, seating math, occlusion, or Y-lift behavior: ->
     src/controllers/breadboardPlacement.js, src/controllers/breadboardController.js
   - Breadboard interactive plug/wire hover rings & DuPont color bar: ->
     src/controllers/breadboardController.js, src/parts/bbLeadHelper.js
   - Cable types, connector compatibility, or plug meshes: ->
     src/cables/cableCatalog.js, src/cables/stubMeshes.js,
     src/cables/freeEndMeshes.js
-  - Cable tube routing, splines, waypoints, or 4-pin JST harnesses: ->
-    src/cables/cableRouting.js, src/cables/cableManager.js
+  - Cable tube routing, splines, waypoints, multi-strand X-ray cores,
+    or 4-pin JST harnesses: -> src/cables/cableRouting.js,
+    src/cables/cableManager.js, src/core/sim/circuitVisuals.js
   - Port click popup, direct no-wire snapping, or 2-step cable picking: ->
     src/controllers/portPopupMenu.js, src/controllers/directPlugSnap.js,
     src/controllers/cablePickController.js
@@ -615,18 +733,20 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     src/case/caseBaseBuilder.js, src/case/caseLidBuilder.js,
     src/case/caseGeometry.js, src/case/caseLiner.js
   - Case/Scene Settings UI (lid slider, Void/Desk, Full/Source lighting,
-    header pin color toggle): -> src/controllers/caseSettingsPanel.js,
-    src/views/workbenchInspector.js, src/core/sceneSetup.js
+    header pin color toggle, Power/X-Ray toggles): ->
+    src/controllers/caseSettingsPanel.js, src/views/workbenchInspector.js,
+    src/core/sceneSetup.js, src/controllers/viewportInteraction.js
   - Fit & Clearance Check (case bounds + part-vs-part overlap), Electrical Check
-    (shorts, 5V->3.3V, shared ground), or BOM Export: ->
+    (shorts, 5V->3.3V, shared ground), Live Power Budget, or BOM Export: ->
     src/controllers/fitBomPanel.js, src/controllers/electricalCheck.js,
-    src/views/workbenchInspector.js
+    src/core/circuitSim.js, src/views/workbenchInspector.js
   - Hole cutting in acrylic / case walls / rubber liner: ->
     src/controllers/holeCutController.js, src/geometry/rectSlab.js,
     src/geometry/roundedPlate.js
   - 3D Point-to-Point Measure tool (mm / cm / in): ->
     src/controllers/measureController.js, src/views/workbenchViewport.js
-  - Viewport picking, gizmos, drag-and-drop, custom keybinds, or shortcuts: ->
+  - Viewport picking, gizmos, drag-and-drop, 3D switch/button clicks, hover
+    multimeter probe, custom keybinds, or shortcuts: ->
     src/controllers/viewportInteraction.js, src/controllers/flyNavigation.js,
     src/controllers/contextMenuController.js
   - View switching, auto-hide topbar hover/subbar empty-space behavior, Home
@@ -777,13 +897,15 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     .wb-center-col + 34px .wb-pinned-bar customizable quick options bar (pinned
     item wrappers, lock badge, unpin button, inline rename input, Excavate
     divider), Scene Outliner (incl. multi-select highlights), vertical-tabbed
-    Inspector (incl. pin toggle buttons, multi-select chips, cable endpoint
-    rows & color swatches), viewport tool rail/axis triad, status bar,
-    breadboard socket lock badge, and Fit Check result rows.
-  - overlays.css: Viewport drop hint, tooltips, banners, port cable popup,
-    top-right notification stack (.df-notify-stack/.df-notify-card with 0.42s
-    body.is-topbar-open offset), right-click context menu, Case selection
-    modal, Saved Projects modal, and in-app Confirm/Prompt/Alert dialog modal.
+    Inspector (incl. pin toggle buttons, live telemetry box .sim-telemetry-box,
+    Watt legend .sim-watt-legend, multi-select chips, cable endpoint rows &
+    color swatches), viewport tool rail/axis triad, status bar, breadboard
+    socket lock badge, and Fit Check result rows.
+  - overlays.css: Viewport drop hint, tooltips (incl. live probe width),
+    banners, port cable popup, top-right notification stack
+    (.df-notify-stack/.df-notify-card with 0.42s body.is-topbar-open offset),
+    right-click context menu, Case selection modal, Saved Projects modal, and
+    in-app Confirm/Prompt/Alert dialog modal.
   - settings.css: #view-settings 44px subbar, left category sidebar, settings
     cards, theme swatch cards, accent chips, custom hex color picker, keybind
     capture rows, update status box, and app info key-value grid.
@@ -799,8 +921,10 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     hydrating settings & theme, initializing sceneSetup, CableManager, all
     controllers (incl. initSettingsController), persistence, restoring the full
     session via restoreSessionOnStartup(), jumping to restoredView, idle-deferred
-    thumbnail pre-warming, and running the delta-time render loop (pauses 3D
-    render when appState.currentView !== 'workbench').
+    thumbnail pre-warming, and running the delta-time render loop (calling
+    updateCameraFly, updateSceneAnimations, updatePartAnimations, and
+    updateCircuitSimulation, pausing 3D render when appState.currentView !==
+    'workbench').
   - src/cutoutGeometry.js: Re-export barrel for buildRectSlabWithHoles,
     buildCornerWallArc, and buildRoundedPlateWithHoles from src/geometry/.
 
@@ -828,14 +952,31 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
   - workbenchViewport.js: Populates #workspace with #left-dock (Tray & Favorites
     tabs), .wb-center-col containing #wbPinnedOptionsBar (empty #wbPinnedItems
     slot, dynamic #wbPinnedExcavateSep, and Excavate) above #viewport-wrap
-    (dock-reopen buttons, #viewport, tool rail, axis cluster, banners incl.
-    #measureUnitSelect, port popup), and empty #right-dock.
+    (dock-reopen buttons, #viewport, tool rail incl. #btnRailPowerSim &
+    #btnRailXrayFlow, axis cluster, banners incl. #measureUnitSelect, port popup),
+    and empty #right-dock.
   - workbenchInspector.js: Populates #right-dock with Scene Outliner, icon
-    rail, and Part/Multi-Select/Cable/Case/Tools/Scene inspector panels (incl.
-    inline pin-to-bar buttons on general controls, inline Rotation Reset 0°,
-    preset-locked case dimensions, Signal-Colored Header Pins toggle
-    #chkColoredPins in Scene tab, cable name/color/End A+B unplug/Insert Before
-    & After bend controls, and Fit & Circuit Check).
+    rail, and Part/Multi-Select/Cable/Case/Tools/Scene inspector panels:
+      - #inspectorPanel telemetry badge: #partSimTelemetry (#partSimTelemetryText,
+        #btnPartReplaceFried).
+      - #partHardwareSection context panels (all .panel.context-panel.hidden):
+        #bbPluggedStatusBox, #breadboardPlugHelpers, #breadboardHelpers,
+        #ledHelpers, #resistorHelpers (10Ω–100kΩ), #switchHelpers,
+        #tactSwitchHelpers, #potentiometerHelpers, #computePowerHelpers,
+        #heatsinkHelpers (#btnSnapHeatsinkPi, #btnWireHeatsinkPi),
+        #pi5CoolerHelpers (#btnSnapPi5Cooler, #btnWirePi5Cooler,
+        #btnTogglePi5ArmorBase, #pi5CoolerFanStatus, #btnTogglePi5Fan),
+        #batteryHelpers (#btnToggleBatteryPower, #btnToggleBatteryCover),
+        #aaHolderHelpers, #circleHelpers, #standoffHelpers, #acrylicHelpers,
+        #usbPlugHelpers, plus #partPortsSection.
+      - #caseHardwareSection (lid slider, ViewMode, liner, clearance, cutouts),
+        #sceneInspectorContainer (Live Power & X-Ray Flow #chkSimPower /
+        #chkSimXray / #simFlowModeSelect, Environment, Grid, #chkColoredPins,
+        Gizmo, Lighting, Camera), #toolsInspectorContainer (Live DC Power Budget
+        #simTotalWatts / #simTotalCurrent / #simActiveSources / #simFaultCount /
+        #chkSimProtected / #btnResetFriedParts, #btnRunFitCheck, BOM), inline
+        pin-to-bar .pin-opt-btn buttons, inline Rotation Reset 0°, and cable
+        name/color/End A+B unplug/Insert Before & After bend controls.
   - settingsView.js: Appends #view-settings to #viewStage (#settingsSubbar,
     category sidebar, Startup & Motion, Theme & Backgrounds, Graphics Quality
     incl. #setColoredPins, Session Restore/Saves/Server, Keybindings, Updates &
@@ -846,8 +987,11 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
   - state.js: Global appState singleton (views, settings ref, trayItems,
     favoriteParts, pinnedOptions, activeLeftTab, camera/env/lighting settings,
     placedParts, partsById, selectedPart + selectedParts multi-select list,
-    clipboard, undo/redo stacks, active drafts for hole/measure/cable/plug/
-    breadboard modes, and actions registry).
+    simPowerEnabled/simXrayEnabled/simFlowMode/simProtectedMode/simDirty/
+    simResult, clipboard, undo/redo stacks, active drafts for hole/measure/
+    cable/plug/breadboard modes, and actions registry).
+  - circuitSim.js: Facade entrypoint re-exporting all simulation, shader, and
+    solver APIs from src/core/sim/*.
   - appData.js: Pure local-device persistence manager reading/writing
     ./breadbox_data/{settings,preferences,session}.json via server.py with
     debounced writes and sendBeacon/keepalive flushing on unload (zero
@@ -862,11 +1006,11 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     desk, dark-theme ESD work mat, brass ESD snap + cord, solder wire spool,
     machined stand + precision screwdrivers), createLightingRig,
     applyLightingToRig, syncShadowsOnVisualRoots, and initializes Workbench
-    WebGLRenderer (direct renderScale pixel ratio + live applyGraphicsSettings
-    for shadows/filtering), RoomEnvironment PMREM, PerspectiveCamera,
-    OrbitControls, TransformControls, ResizeObserver, smooth Full/Source
-    lighting interpolation, Void/Desk transitions, freeMountGroup, and
-    resizeViewport().
+    WebGLRenderer (with stencil: true for non-transparent X-ray flow clipping,
+    direct renderScale pixel ratio + live applyGraphicsSettings for shadows/
+    filtering), RoomEnvironment PMREM, PerspectiveCamera, OrbitControls,
+    TransformControls, ResizeObserver, smooth Full/Source lighting
+    interpolation, Void/Desk transitions, freeMountGroup, and resizeViewport().
   - history.js: captureHistoryEntry(), recordHistory(), restoreHistoryEntry(),
     undo(), redo(), syncHistoryButtons(). Serializes full case + parts + cables
     state (max 100) and updates Undo/Redo button disabled states.
@@ -883,6 +1027,28 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     isometric PNG thumbnails using async toBlob encoding and frame-friendly
     yielding for every entry in PART_CATALOG for Parts Storage, Tray &
     Favorites.
+
+[src/core/sim/]
+
+  - circuitModels.js: Component electrical constants (`RESISTOR_OHM_MAP`,
+    `LED_VF_MAP`, `MODULE_LOAD_PROFILES`, `COMPUTE_TYPES`), `parseResistorOhms`,
+    resistance-driven `computeLedBrightness`, `createUnionFind`,
+    `solveLinearSystem`, and port/cable netlist classification helpers.
+  - circuitSolver.js: Netlist graph builder (`buildCircuitGraph`), iterative
+    damped Newton MNA solver (`solveNodalVoltages`) with source sag/foldback,
+    LDOs, GPIO outputs, piecewise LEDs, BJTs, backward-Euler capacitors, and
+    `solveCircuitNow(dt)`.
+  - circuitTelemetry.js: Post-solve telemetry, thermal stress & frying limits
+    (`extractPartTelemetry`), single/multi-strand cable current extraction
+    (`extractCableFlows`), and Kirchhoff breadboard net tap current extraction
+    (`extractBreadboardCopperFlows`).
+  - circuitVisuals.js: Watt-to-color ramp (`wattsToFlowColor`), voltage speed
+    (`voltsToFlowSpeed`), stencil-clipped X-ray flow shader
+    (`createFlowCoreShaderMaterial`, `configureXrayFlowMesh`,
+    `applyFlowStateToShader`), rising wispy `THREE.Sprite` smoke plume pool,
+    real-time part visual updates (`applyPartElectricalVisuals` incl. real
+    `THREE.PointLight` LED intensity, internal die glow & charred soot core
+    burnout), `resetFriedParts`, and `updateCircuitSimulation`.
 
 [src/geometry/]
 
@@ -917,23 +1083,35 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
 [src/cables/]
 
   - cableCatalog.js: CONNECTOR_LABELS, DUPONT_WIRE_COLORS, CABLE_COLOR_PRESETS,
-    CABLE_TYPES, inferPortKind(), isPortCompatible(),
+    CABLE_TYPES (incl. sma_*, dc_barrel_*, header2x4_ribbon, jst4_*, usbc*,
+    usba*, micro_*, hdmi*, audio35, dupont_*, fan_*, pwm_4pin, pwm, spk_wire,
+    speaker), inferPortKind(), isPortCompatible(),
     getCableOptionsForPortKind(), getReversedCableType(), plugStyleForKind(),
     getPlugFreeEndQuaternion().
-  - cableRouting.js: getEndpointTransforms(), clearCableGroup(),
+  - cableRouting.js: getEndpointTransforms() (handles captive `solderedLead`
+    ports such as `pwm_4pin` omitting plug stubs), clearCableGroup() (disposing
+    flagged `userData.disposeMaterial` flow cores & cloned strand mats),
     disposeWaypointMesh(), rebuildWaypointMeshes() (sleek CAD diamond bend
-    nodes + active selection collar), and updateSingleCableVisuals()
-    (CatmullRom splines, plug stubs, length calculation in mm).
+    nodes + active selection collar), updateCableFlowUniforms(), and
+    updateSingleCableVisuals() (CatmullRom splines, normal opaque cable jackets
+    with `stencilRef = 1` + single/multi-strand internal X-ray dotted cores
+    clipped to the cable without transparency, 4-strand Black/Red/Blue/Yellow
+    `pwm_4pin` ribbon strands seated directly into JST-SH collars, plug stubs,
+    length calculation in mm).
   - cableManager.js: CableManager class managing cable lifecycle, 4-pin JST
     splitters (addHarness4), floating free ends (detachEndAToFreeEnd +
     detachToPortToFreeEnd), fixed-position bend insertion/removal
     (insertBendPoint before/after, removeBendPointAt), custom color/label
-    editing, selection, and serialization.
-  - stubMeshes.js: Builds detailed 3D plug housings + strain reliefs inserted
-    into ports (usba, usbc, microusb, hdmi, microhdmi, trs35, dupont, jst4, pwm,
-    spk_wire, sma, barrel_dc, header_2x4).
+    editing, per-frame `updateFlowVisuals()`, selection, and serialization.
+  - stubMeshes.js: Exports createSharedPlugMaterials() (sharedMetalMat,
+    sharedBrassMat, sharedDarkAccentMat, sharedBootMat, sharedLatchMat,
+    sharedWhiteJstMat, sharedRedWireMat, sharedBlueWireMat,
+    sharedYellowWireMat) and buildPlugStub() (detailed 3D plug housings + strain
+    reliefs for usba, usbc, microusb, hdmi, microhdmi, trs35, dupont, jst4,
+    pwm_4pin, pwm, spk_wire, sma, barrel_dc, header_2x4).
   - freeEndMeshes.js: Builds draggable/rotatable floating plug ends for
-    unconnected cable terminations (buildFreeEndMesh).
+    unconnected cable terminations (buildFreeEndMesh) matching all plug kinds
+    including pwm_4pin.
 
 [src/controllers/]
 
@@ -975,12 +1153,15 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     UI sync, #chkColoredPins live toggle sync, Case interior readout, liner/
     grid/bounds toggles, and syncs pinnedBar on state changes.
   - electricalCheck.js: Union-Find netlist & breadboard circuit safety checker
-    (runElectricalCheck: power-to-GND shorts, 5V-to-3.3V rail conflicts, 5V into
-    3.3V GPIO overvoltage, shorted 2-pin components, LED polarity/resistor
-    checks, and missing shared ground across interacting modules).
+    (runElectricalCheck: checks ACTIVE_MODULE_TYPES & isSingleConductorCable
+    for power-to-GND shorts, 5V-to-3.3V rail conflicts, 5V into 3.3V GPIO
+    overvoltage, shorted 2-pin components, LED polarity/resistor, and missing
+    shared ground across interacting modules).
   - fitBomPanel.js: Fit & Circuit Check (runFitCheck: enclosure interior bounds,
-    part-vs-part 3D overlap detection, runElectricalCheck, floating cable ends)
-    and CSV/TXT BOM export (exposes exportBom on appState.actions).
+    part-vs-part 3D overlap detection with explicit paired exemptions for
+    bbMount, heatsink+pi4, and pi5_cooler+pi5, runElectricalCheck, and floating
+    cable ends) plus CSV/TXT BOM export (exposes exportBom on
+    appState.actions).
   - homeController.js: Startup boot sequence (honors skipIntro, reducedMotion,
     and direct non-Home session restore), landing hero CTAs, side/bottom swipe/
     scroll cues, 115px proximity label fade-in, scroll-threshold & click flip
@@ -1019,17 +1200,31 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     locking, and initializes partsOutliner, partsInspector, and partHelpers.
   - partsOutliner.js: Scene Outliner parts list with visibility eye & lock
     toggles, Shift+Click multi-select, and search filtering.
-  - partsInspector.js: Part Properties inspector fields, Multi-Selection align/
-    batch actions, transform/dimension bindings (with case dimensions locked),
-    Rotation Reset 0° + pinnedBar sync (applyGizmoSnap, resetSelectedRotation,
-    toggleGizmoSpace), pinLift slider, LED/resistor/dongle/case controls.
-  - partHelpers.js: Specialized part actions with in-app notifications: snap/wire
-    heatsink to Pi 4B, battery cover toggle, AA holder power switch, acrylic
-    snap-to-standoffs / fit-case, dongle USB-A/C switch & direct port plug-in,
-    stack-on-surface-below.
+  - partsInspector.js: Part Properties inspector fields, live electrical
+    telemetry (`updateSimTelemetryUi` + `#partSimTelemetry` + Replace Fried
+    Part), Multi-Selection align/batch actions, transform/dimension bindings
+    (with case dimensions locked), Rotation Reset 0° + pinnedBar sync
+    (applyGizmoSnap, resetSelectedRotation, toggleGizmoSpace), pinLift slider,
+    getHardwareSummaryLabel(), and toggles all #partHardwareSection context
+    panels (incl. #switchHelpers, #tactSwitchHelpers, #potentiometerHelpers,
+    #computePowerHelpers w/ toggleable 3.3V GPIO buttons, #heatsinkHelpers,
+    #pi5CoolerHelpers + syncPi5CoolerFanUi, LED/resistor/dongle/battery/AA/
+    acrylic/circle/standoff/case controls).
+  - partHelpers.js: Specialized part actions with in-app notifications:
+    snapHeatsinkOntoPi & wire heatsink to Pi 4B (#btnSnapHeatsinkPi /
+    #btnWireHeatsinkPi), snapPi5CoolerOntoPi5, wire 4-pin PWM fan, toggle Armor
+    Bottom Case, verify connected Pi 5 5V power & toggle PWM fan spin-up/
+    coast-down (#btnSnapPi5Cooler / #btnWirePi5Cooler / #btnTogglePi5ArmorBase /
+    #btnTogglePi5Fan + updatePartAnimations(dt) registered on
+    appState.actions), interactive 3D/Inspector toggles (`togglePartInteractive3D`,
+    rocker switch, momentary/latched tact switch, pot wiper slider, battery
+    output toggle & cover toggle, AA holder power switch), acrylic snap-to-
+    standoffs / fit-case, dongle USB-A/C switch & direct port plug-in, stack-
+    on-surface-below.
   - breadboardPlugRules.js: BREADBOARD_TYPES, MAX_BB_LIFT, PITCH (2.54 mm),
     PLUG_RULES, isBreadboardPart(), isBreadboardPluggable(), rotateGridOffset().
-  - breadboardPlacement.js: Hole occupancy, raycast hole picking, footprint
+  - breadboardPlacement.js: Hole occupancy, raycast hole picking (with occlusion
+    against visible parts, cable tubes/plugs, and free ends), footprint
     validation (incl. trench straddling and straddleHalfStepZ for 0.6" DIP/
     SuperMini boards), two-hole/footprint seating, pinLift sync,
     syncPluggedPartsForBreadboard(), unplugPartFromBreadboard().
@@ -1053,22 +1248,29 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
   - viewportInteraction.js: Raycasting for ports/breadboards/parts/cables,
     Shift+Click multi-select, TransformControls multi-drag sync, OrbitControls
     camera session saving, HTML5 drag-and-drop from Tray & Favorites into 3D,
-    and custom-keybind-aware global keyboard shortcuts.
+    3D momentary tactile button / rocker switch / battery power clicks, live
+    hover multimeter probe readout (`V · mA · W`), Power Sim & X-Ray Flow
+    rail/Inspector bindings (`setSimPowerEnabled`, `setSimXrayEnabled`,
+    `setSimFlowMode`, `setSimProtectedMode`, `resetAllFriedParts`,
+    `syncSimControlsUi`), and custom-keybind-aware global keyboard shortcuts.
 
 [src/parts/]
 
   - index.js: Central registry exporting PART_CATALOG, PART_BUILDERS,
     PART_CATEGORIES, CATEGORY_PASTELS (non-blue pastels), catalog descriptions/
-    specs/mountability badges, and 5 antenna variants.
+    specs/mountability badges (CATALOG_EXTRAS), and 5 antenna variants.
   - PartInstance.js: Wrapper class for every placed object (parts & cases).
-    Builds visuals, registers ports & hitboxes, manages bbMount and acrylic
-    holes, primary/secondary selection outlines, getPortWorldTransform(),
-    getElectricalSnapshot(), and serialize().
-  - helpers.js: Shared mesh/geometry helpers (`addBox`, `disposeObject` skipping
-    `userData.shared` assets while disposing PBR maps, `normalizeExtrudeUVs`,
-    `createChamferedBoxGeometry`, pure Three.js `mergeGeometryList`,
-    `createGeoBucketStore`, `pushGeoToBucket`, `flushGeoBuckets`, `roundRectPath`,
-    `buildRoundedSquareFaceWithHole`, `buildMountingEarGeometry`).
+    Builds visuals (`visualGroup`, `portsGroup`), registers ports & hitboxes
+    (`_addPort`, `setPortsHighlightMode`), manages `bbMount` and acrylic holes,
+    primary/secondary selection outlines, `getPortWorldTransform()`,
+    `getElectricalSnapshot()`, `isFried()`, `resetElectricalState()`,
+    `serialize()`, and `dispose()`.
+  - helpers.js: Shared mesh/geometry helpers (`disposeObject` skipping
+    `userData.shared` assets while disposing PBR maps, `addBox`,
+    `normalizeExtrudeUVs`, `createChamferedBoxGeometry`, pure Three.js
+    `mergeGeometryList`, `createGeoBucketStore`, `pushGeoToBucket`,
+    `flushGeoBuckets`, `roundRectPath`, `buildRoundedSquareFaceWithHole`,
+    `buildMountingEarGeometry`).
   - pinColors.js: Signal-to-color mapping (`SIGNAL_PIN_COLORS`,
     `REALISTIC_SILVER_PIN_HEX`, `isColoredPinsEnabled`, `getSignalPinColor`,
     `getEffectivePinColor`, `createPinMaterial` switching header pins between
@@ -1095,32 +1297,55 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
         colored toggle, batched draw calls), pi5.js (1:1 BCM2712 stepped IHS
         SoC + horizontal LPDDR4X RAM + RP1 Southbridge + 45-deg BCM54213PE +
         Dialog DA9091 PMIC w/ 4-phase inductors + swapped right-edge USB 2.0/
-        USB 3.0/RJ45 layout, PCIe 2.0 FFC + dual 22-pin CAM/DISP FPCs, JST-SH
-        Fan/UART/RTC headers, power button, relocated PoE+ header, and 2x
-        Active Cooler mounting holes), heatsink.js (PWM fan block),
-        esp32Shared.js (shared PBR ESP32 dev-board builder with drilled FR-4 PCB,
-        WROOM RF shield + gold meander antenna, CP2102N QFN, AMS1117 LDO,
-        hollow Micro-USB / dual USB-C, WS2812 RGB, ceramic chip antenna, tactile
-        switches, solder fillets & silver/colored 2.54mm headers), esp32.js
-        (revamped 30-pin DevKitV1 HW-463), esp32Wroom32.js (38-pin
-        ESP32-DevKitC-32E WROOM-32), esp32S3.js (44-pin ESP32-S3-DevKitC-1 w/
-        dual USB-C + WS2812 RGB), esp32C6.js (32-pin ESP32-C6-DevKitC-1 Wi-Fi 6/
-        802.15.4 w/ dual USB-C + WS2812 RGB), esp32C3SuperMini.js (16-pin
-        22.5×18mm ESP32-C3 SuperMini w/ USB-C + ceramic chip antenna), pico.js &
-        picow.js via picoShared.js (castellated notched FR-4 PCBs, hollow
-        Micro-USB, RP2040 + W25Q16 + RT6154 + BOOTSEL + 40-pin header +
-        CYW43439 shield/Proant antenna on Pico W vs berry logo/edge DEBUG pads
-        on Pico).
-      - Displays: cyd.js (2.8" ESP32 touchscreen + JST4 ports), lcd5.js (5"
-        IPS), lcd7.js (7" IPS), oled.js (0.96" I2C SSD1306).
-      - Prototyping: breadboard.js (400-tie + getBreadboardLayout),
-        breadboard830.js, breadboard170.js, led.js, resistor.js (EIA color
-        bands), capacitor.js (100uF radial), ceramicCap.js (104), transistor.js
-        (TO-92 2N2222), tactswitch.js (4-pin straddle), potentiometer.js (10k),
-        buzzer.js (5V piezo).
-      - Power: battery.js (49800mAh solar bank + removable port cover),
-        aaHolder.js (shared builder), aa2Holder.js (3V), aa4Holder.js (5V),
-        switch.js (rocker switch).
+        USB 3.0/RJ45 layout, PCIe 2.0 FFC + dual 22-pin CAM/DISP FPCs, vertical
+        4-pin `fan_pwm` JST-SH header facing `+Y` + horizontal UART/RTC JST-SH
+        headers, power button, relocated PoE+ header, and 2x Active Cooler
+        mounting holes + 4x M2.5 corner holes at [3.5,3.5], [61.5,3.5],
+        [3.5,52.5], [61.5,52.5]), heatsink.js (Pi 4B PWM fan block w/
+        voltage-driven `coolerImpeller`), pi5Cooler.js (GeeekPi Low-Profile
+        Plus CPU Cooler for Pi 5: toggleable `includeArmorBase` brushed-anodized
+        Armor Bottom Case w/ 42×53mm notched blue PCB thermal pad & hex screws,
+        17×17 & 15×12 pink SoC/RAM thermal pads, 4x brushed brass hex pillars +
+        constant-width rounded-corner steel brackets A/B clearing PoE+/GPIO +
+        28-flute knurled thumb nuts, machined brushed aluminum coldplate, 4x 5mm
+        brushed copper Parallel-Transport-frame C1 U-bend heatpipes converging
+        over SoC and spreading evenly across 26 brushed aluminum fins, open-
+        bottom 3-walled 50×50×11mm matte PBT PWM fan w/ inward-curving wire-
+        side shroud, twist-free spring wire clips hooking into corner holes &
+        under bottom fin, animated `g.userData.coolerImpeller`, and captive
+        `fan_pwm` port), esp32Shared.js (shared PBR ESP32 dev-board builder
+        with drilled FR-4 PCB, WROOM RF shield + gold meander antenna, CP2102N
+        QFN, AMS1117 LDO, hollow Micro-USB / dual USB-C, WS2812 RGB, ceramic
+        chip antenna, tactile switches, solder fillets & silver/colored 2.54mm
+        headers), esp32.js (revamped 30-pin DevKitV1 HW-463), esp32Wroom32.js
+        (38-pin ESP32-DevKitC-32E WROOM-32), esp32S3.js (44-pin
+        ESP32-S3-DevKitC-1 w/ dual USB-C + WS2812 RGB), esp32C6.js (32-pin
+        ESP32-C6-DevKitC-1 Wi-Fi 6/802.15.4 w/ dual USB-C + WS2812 RGB),
+        esp32C3SuperMini.js (16-pin 22.5×18mm ESP32-C3 SuperMini w/ USB-C +
+        ceramic chip antenna), pico.js & picow.js via picoShared.js (castellated
+        notched FR-4 PCBs, hollow Micro-USB, RP2040 + W25Q16 + RT6154 + BOOTSEL +
+        40-pin header + CYW43439 shield/Proant antenna on Pico W vs berry logo/
+        edge DEBUG pads on Pico).
+      - Displays: cyd.js (2.8" ESP32 touchscreen + JST4 ports + `screenMat`
+        power/brownout dimming), lcd5.js (5" IPS + `screenMat`), lcd7.js (7"
+        IPS + `screenMat`), oled.js (0.96" I2C SSD1306 + `screenMat`).
+      - Prototyping: breadboard.js (400-tie + getBreadboardLayout + internal
+        copper bus bars/terminal strips + normal opaque shell w/ stencil-clipped
+        copper flow lines), breadboard830.js, breadboard170.js, led.js (real
+        `THREE.PointLight` `ledLight` + reflector cup + square die + gold bond
+        wire + internal `ledCharCore` soot crater + realistic smoked burnout),
+        resistor.js (10Ω–100kΩ EIA color bands + thermal tint `resistorBodyMat`),
+        capacitor.js (100uF radial), ceramicCap.js (104), transistor.js (TO-92
+        2N2222), tactswitch.js (4-pin straddle w/ interactive plunger depress &
+        latch), potentiometer.js (10kΩ trim pot w/ rotating `potRotor` & live
+        wiper split), buzzer.js (5V piezo w/ `buzzerRings` & vibration).
+      - Power: battery.js (49800mAh solar bank + removable port cover +
+        toggleable `poweredOn` USB output & status LEDs, ports `usba_1`,
+        `usbc_out`, `micro_in`), aaHolder.js (shared builder), aa2Holder.js (3V,
+        `poweredOn`, `pwr_pos`/`pwr_neg`), aa4Holder.js (5V, `poweredOn`,
+        `pwr_pos`/`pwr_neg`), switch.js (realistic chamfered panel rocker power
+        switch w/ pivoting illuminated I/O paddle & spade lugs, `pwr_in`/
+        `pwr_out`).
       - Input & Audio: keyboard.js (Rii K06), minispeaker.js, volpod.js.
       - Wireless: alfa.js (AWUS036ACS USB WiFi), dongle.js (USB-A/C RF dongle),
         nrf24.js (PA+LNA SMA + 2×4 header), nrf24_socket.js (3.3V breakout),
@@ -1132,9 +1357,14 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
 
   - pbrTextures.js: Procedural Sobel height-to-normal generator
     (`heightCanvasToNormalTexture`), brushed steel & micro-granular epoxy PBR
-    map generators, transparent laser-etched decal generator
-    (`createLaserDecalTexture`), `createIcTopTexture`, and cached shared
-    hardware materials (`getSharedPartMaterials`).
+    map generators (`createBrushedMetalMaps`,
+    `createMicroGranularRoughnessMaps`), transparent laser-etched decal
+    generator (`createLaserDecalTexture`), `createIcTopTexture`, and cached
+    shared hardware materials (`getSharedPartMaterials()` returning
+    `steelBrushed`, `steelInner`, `nickelIhs`, `pinSilver`, `goldEnig`,
+    `solderHasl`, `fr4Edge`, `pcbBaseGreen`, `pbtBlack`, `darkCavity`,
+    `icEpoxy`, `ferriteCore`, `mlccCeramic`, `resistorFilm`, `ceramicWhite`,
+    `fpcCream`, `fpcLatch`, `usb3Blue`, `usb2Black`).
 
 [src/parts/textures/]
 
@@ -1193,3 +1423,5 @@ ai ideas (ai's ideas and ai's can add or remove from this. you can put things he
  - Unify ES module filename casing across disk & imports (e.g., homeCrossBG.js vs homeCrossBg.js) and add a startup/CLI import casing verification check so Linux, macOS, and GitHub Pages never hit 404s.
  - Add 2D 1:1 mm SVG/DXF laser-cut template export for acrylic panes and case cutouts before full 3D STL export, since cutout rectangles are already stored in mm.
  - Add 3D netlist highlighting when selecting a wire or breadboard pin so users can trace connected GND/5V/signal nets visually across the build.
+ - Add per-battery runtime estimation (mAh / live system Watts = remaining hours) in the Tools Live DC Power Budget panel.
+

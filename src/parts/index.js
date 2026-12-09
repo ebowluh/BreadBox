@@ -2,6 +2,7 @@
 import * as pi4 from './pi4.js';
 import * as pi5 from './pi5.js';
 import * as heatsink from './heatsink.js';
+import * as pi5Cooler from './pi5Cooler.js';
 import * as esp32 from './esp32.js';
 import * as esp32Wroom32 from './esp32Wroom32.js';
 import * as esp32S3 from './esp32S3.js';
@@ -70,6 +71,7 @@ const PART_MODULES = [
   pi4,
   pi5,
   heatsink,
+  pi5Cooler,
   esp32,
   esp32Wroom32,
   esp32S3,
@@ -150,6 +152,14 @@ const CATALOG_EXTRAS = {
     mountable: true,
     desc: 'Low-profile anodized aluminum block with PWM cooling fan.',
     specs: { Power: '5V PWM (GPIO)', Cooling: 'Active Fan + CNC Fins', Compat: 'Raspberry Pi 4B', Mount: 'Snaps onto Pi 4B' },
+  },
+  pi5_cooler: {
+    category: 'Compute',
+    mountKind: 'snap',
+    mountBadge: 'Snaps: Pi 5',
+    mountable: true,
+    desc: 'GeeekPi Low-Profile Plus 4-heatpipe tower cooler with 50mm PWM fan and optional Armor Bottom Case.',
+    specs: { Power: '5V 4-Pin JST-SH PWM', Cooling: '4× 5mm Copper Pipes + 50×11mm Fan', Compat: 'Raspberry Pi 5', Footprint: '54×50×49mm (60mm w/ Armor)' },
   },
   esp32: {
     category: 'Compute',

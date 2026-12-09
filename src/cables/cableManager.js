@@ -9,6 +9,7 @@ import {
   disposeWaypointMesh,
   rebuildWaypointMeshes,
   updateSingleCableVisuals,
+  updateCableFlowUniforms,
 } from './cableRouting.js';
 
 export class CableManager {
@@ -102,6 +103,7 @@ export class CableManager {
       branchLabel:
         branchLabel ??
         (spec.isSplitter4 && branchIndex != null ? spec.branchLabels?.[branchIndex] : null),
+      flowCoreEntries: [],
       group: new THREE.Group(),
       freeEndGroup: null,
       freeEndGripMat: null,
@@ -510,6 +512,12 @@ export class CableManager {
         skipMeshSyncFor
       );
     });
+  }
+
+  updateFlowVisuals(_timeSec, dt) {
+    for (let i = 0; i < this.cables.length; i++) {
+      updateCableFlowUniforms(this.cables[i], dt);
+    }
   }
 
   serialize() {

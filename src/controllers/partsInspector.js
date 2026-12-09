@@ -5,6 +5,19 @@ import { recordHistory } from '../core/history.js';
 import { CONNECTOR_LABELS } from '../cables/cableCatalog.js';
 import { isBreadboardPart, isBreadboardPluggable, MAX_BB_LIFT } from './breadboardController.js';
 
+const COMPUTE_BOARD_TYPES = new Set([
+  'pi4',
+  'pi5',
+  'esp32',
+  'esp32_wroom32',
+  'esp32_s3',
+  'esp32_c6',
+  'esp32_c3_supermini',
+  'pico',
+  'picow',
+  'cyd',
+]);
+
 export function initPartsInspector() {
   const { placedParts, partsById, transformControls, actions } = appState;
 
@@ -28,6 +41,8 @@ export function initPartsInspector() {
   const resistorOhmsSelect = document.getElementById('resistorOhmsSelect');
   const partPinLiftSlider = document.getElementById('partPinLiftSlider');
   const partPinLiftVal = document.getElementById('partPinLiftVal');
+  const potWiperSlider = document.getElementById('potWiperSlider');
+  const potWiperVal = document.getElementById('potWiperVal');
 
   const gizmoSpaceSelect = document.getElementById('gizmoSpaceSelect');
   const gizmoSnapSelect = document.getElementById('gizmoSnapSelect');
@@ -144,7 +159,7 @@ export function initPartsInspector() {
       const shortLabel = rawLabel.includes(':') ? rawLabel.split(':').slice(1).join(':').trim() : rawLabel;
       const kind = pt.mesh?.userData?.portKind || 'generic';
       const kindName = CONNECTOR_LABELS[kind] || kind.toUpperCase();
-      const hex = `#${new THREE.Color(pt.colorHex ?? 0xd8c48a).getHexString()}`;
+      const hex = `#${new THREE.Color(pt.colorHex ?? pt.color ?? 0xd8c48a).getHexString()}`;
 
       const row = document.createElement('div');
       row.className = 'port-summary-row';
@@ -159,18 +174,140 @@ export function initPartsInspector() {
     });
   }
 
+  function renderComputeGpioControls(part) {
+    const box = document.getElementById('computePowerHelpers');
+    const statusEl = document.getElementById('computePowerStatusText');
+    const listEl = document.getElementById('computeGpioList');
+    if (!box || !statusEl || !listEl) return;
+
+    const isCompute = COMPUTE_BOARD_TYPES.has(part.type);
+    box.classList.toggle('hidden', !isCompute);
+    if (!isCompute) return;
+
+    const sim = part._sim;
+    if (!appState.simPowerEnabled) {
+      statusEl.textContent = 'Power Sim: Paused';
+    } else if (sim?.fried) {
+      statusEl.textContent = `FRIED: ${sim.fryReason || 'Overvoltage / Fault'}`;
+    } else if (sim?.brownout) {
+      statusEl.textContent = `Brownout: ${sim.voltage.toFixed(2)}V (Under-voltage)`;
+    } else if (sim?.powered) {
+      statusEl.textContent = `Powered: ${sim.voltage.toFixed(2)}V · ${sim.watts.toFixed(2)}W (3.3V LDO Active)`;
+    } else {
+      statusEl.textContent = 'Unpowered (Connect 5V + GND)';
+    }
+
+    listEl.innerHTML = '';
+    const gpioPorts = (part.ports || []).filter((pt) => {
+      const sig = String(pt.pinMeta?.signal || '').toUpperCase();
+      const idLow = pt.id.toLowerCase();
+      if (sig === 'GND' || sig === 'VCC_5V' || sig === 'VCC_3V3' || sig === 'USB_POWER_DATA') return false;
+      return idLow.startsWith('gpio_') || sig.includes('GPIO') || sig.includes('UART') || sig.includes('PWM');
+    });
+
+    if (gpioPorts.length === 0) {
+      listEl.innerHTML = '<div class="empty-msg">No toggleable GPIO pins.</div>';
+      return;
+    }
+
+    const highMap = part.dims.gpioHighPorts || {};
+    gpioPorts.slice(0, 10).forEach((pt) => {
+      const isHigh = Boolean(highMap[pt.id]);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `chip-btn ${isHigh ? 'btn-sage' : ''}`;
+      btn.textContent = `${pt.label.replace(/^GPIO\s*/i, '')}: ${isHigh ? '3.3V' : 'LOW'}`;
+      btn.title = 'Toggle 3.3V Digital Output on this pin';
+      btn.addEventListener('click', () => {
+        if (!part.dims.gpioHighPorts) part.dims.gpioHighPorts = {};
+        part.dims.gpioHighPorts[pt.id] = !isHigh;
+        appState.simDirty = true;
+        renderComputeGpioControls(part);
+        recordHistory();
+      });
+      listEl.appendChild(btn);
+    });
+  }
+
+  function updateSimTelemetryUi() {
+    const res = appState.simResult;
+    const wEl = document.getElementById('simTotalWatts');
+    const cEl = document.getElementById('simTotalCurrent');
+    const sEl = document.getElementById('simActiveSources');
+    const fEl = document.getElementById('simFaultCount');
+    const btnResetAll = document.getElementById('btnResetFriedParts');
+
+    if (wEl) wEl.textContent = res ? `${res.totalWatts.toFixed(2)} W` : '0.00 W';
+    if (cEl) cEl.textContent = res ? `${res.totalCurrentMa.toFixed(0)} mA` : '0 mA';
+    if (sEl) sEl.textContent = res ? String(res.activeSources) : '0';
+    if (fEl) {
+      const faults = res ? res.friedCount + res.brownoutCount : 0;
+      fEl.textContent = res ? `${res.friedCount} Fried · ${res.brownoutCount} Brownout` : '0';
+      fEl.style.color = faults > 0 ? 'var(--pastel-rose)' : 'var(--pastel-sage)';
+    }
+    if (btnResetAll) {
+      btnResetAll.disabled = !res || res.friedCount === 0;
+    }
+
+    const part = appState.selectedPart;
+    const telBox = document.getElementById('partSimTelemetry');
+    const telText = document.getElementById('partSimTelemetryText');
+    const btnReplace = document.getElementById('btnPartReplaceFried');
+    if (telBox && telText) {
+      if (!part || part.isCasePart) {
+        telBox.classList.add('hidden');
+      } else {
+        telBox.classList.remove('hidden');
+        const sim = part._sim;
+        telBox.classList.toggle('is-fried', Boolean(sim?.fried));
+        telBox.classList.toggle('is-brownout', Boolean(!sim?.fried && sim?.brownout));
+        if (!appState.simPowerEnabled) {
+          telText.textContent = 'Live Power Simulation: OFF';
+        } else if (sim?.fried) {
+          telText.textContent = sim.fryReason || 'Component Fried';
+        } else if (sim?.brownout) {
+          telText.textContent = `Brownout: ${sim.voltage.toFixed(2)} V · ${sim.currentMa.toFixed(1)} mA · ${sim.watts.toFixed(3)} W`;
+        } else if (sim?.powered) {
+          telText.textContent = `${sim.voltage.toFixed(2)} V · ${sim.currentMa.toFixed(1)} mA · ${sim.watts.toFixed(3)} W`;
+        } else {
+          telText.textContent = '0.00 V · 0.0 mA · 0.000 W (Idle / Open)';
+        }
+        if (btnReplace) {
+          btnReplace.classList.toggle('hidden', !sim?.fried);
+        }
+      }
+    }
+
+    if (part && COMPUTE_BOARD_TYPES.has(part.type)) {
+      const statusEl = document.getElementById('computePowerStatusText');
+      if (statusEl) {
+        const sim = part._sim;
+        if (!appState.simPowerEnabled) statusEl.textContent = 'Power Sim: Paused';
+        else if (sim?.fried) statusEl.textContent = `FRIED: ${sim.fryReason || 'Overvoltage'}`;
+        else if (sim?.brownout) statusEl.textContent = `Brownout: ${sim.voltage.toFixed(2)}V`;
+        else if (sim?.powered) statusEl.textContent = `Powered: ${sim.voltage.toFixed(2)}V · ${sim.watts.toFixed(2)}W`;
+        else statusEl.textContent = 'Unpowered (Connect 5V + GND)';
+      }
+    }
+  }
+
   function getHardwareSummaryLabel(part) {
     if (part.isCasePart) return 'Case Shading, Lid, Liner & Cutouts';
     if (part.dims.bbMount) return 'Breadboard Socket Lift & Re-plug';
     if (isBreadboardPluggable(part)) return 'Breadboard Pin Insertion & Options';
     if (isBreadboardPart(part)) return 'Breadboard Jumper Wire Routing';
+    if (part.type === 'switch') return 'Rocker Power Switch ON / OFF';
+    if (part.type === 'tactswitch') return 'Push Button Hold / Latch';
+    if (part.type === 'potentiometer') return '10kΩ Trim Wiper Position';
     if (part.type === 'heatsink') return 'Snap onto Pi 4B & Wire GPIO';
+    if (part.type === 'pi5_cooler') return 'Snap onto Pi 5, PWM Fan Control & Armor Base';
     if (part.type === 'acrylic') return 'Acrylic Radius, Standoffs & Cutouts';
-    if (part.type === 'battery') return 'Port Bay Cover Toggle';
+    if (part.type === 'battery') return 'Power Output & Port Bay Cover';
     if (part.type === 'aa2_holder' || part.type === 'aa4_holder') return 'Power Switch Control';
     if (part.type === 'dongle' || part.type === 'alfa') return 'Direct USB Plug-In Options';
     if (part.type === 'standoff') return 'Standoff Height Presets';
     if (part.type === 'circle') return 'Circle Color & Diameter';
+    if (COMPUTE_BOARD_TYPES.has(part.type)) return 'Board Power & GPIO Outputs';
     return null;
   }
 
@@ -187,8 +324,7 @@ export function initPartsInspector() {
       });
     }
     const hasMovable = selected.some((p) => !p.isLocked && !p.dims?.bbMount);
-    const hasAlignable = selected.filter((p) => !p.isLocked && !p.dims?.bbMount && !p.isCasePart).length >= 2 ||
-      selected.filter((p) => !p.isLocked && !p.dims?.bbMount).length >= 2;
+    const hasAlignable = selected.filter((p) => !p.isLocked && !p.dims?.bbMount).length >= 2;
     ['btnAlignCenterX', 'btnAlignCenterZ', 'btnAlignBaseY'].forEach((id) => {
       const btn = document.getElementById(id);
       if (btn) btn.disabled = !hasAlignable;
@@ -210,6 +346,7 @@ export function initPartsInspector() {
 
     if (!part) {
       hwDot?.classList.add('hidden');
+      updateSimTelemetryUi();
       return;
     }
 
@@ -290,7 +427,6 @@ export function initPartsInspector() {
     document.getElementById('btnDropFloor').disabled = isLocked || isSocketLocked;
     document.getElementById('btnCenterXZ').disabled = isLocked || isSocketLocked;
 
-    // Hardware & Case Tab population
     const hwTitle = document.getElementById('hwPartTitle');
     const hwTag = document.getElementById('hwPartTag');
     if (hwTitle) hwTitle.textContent = part.name;
@@ -303,6 +439,7 @@ export function initPartsInspector() {
     document.getElementById('partHardwareSection')?.classList.toggle('hidden', part.isCasePart);
 
     if (part.isCasePart) {
+      updateSimTelemetryUi();
       return;
     }
 
@@ -353,11 +490,63 @@ export function initPartsInspector() {
       resistorOhmsSelect.value = part.dims.ohms || '220';
     }
 
+    if (part.type === 'potentiometer' && potWiperSlider && potWiperVal) {
+      const w = Math.max(0, Math.min(1, part.dims.wiper ?? 0.5));
+      potWiperSlider.value = Math.round(w * 100);
+      const r1 = ((w * 10000) / 1000).toFixed(1);
+      const r2 = (((1 - w) * 10000) / 1000).toFixed(1);
+      potWiperVal.textContent = `${Math.round(w * 100)}% (${r1}kΩ / ${r2}kΩ)`;
+    }
+
+    if (part.type === 'switch') {
+      const isOn = part.dims.poweredOn !== false;
+      const st = document.getElementById('switchStatusText');
+      const btnSw = document.getElementById('btnToggleMainSwitch');
+      if (st) st.textContent = isOn ? 'Rocker State: ON (Closed)' : 'Rocker State: OFF (Open)';
+      if (btnSw) {
+        btnSw.textContent = isOn ? 'Flip OFF' : 'Flip ON';
+        btnSw.classList.toggle('btn-sage', !isOn);
+        btnSw.classList.toggle('btn-rose', isOn);
+      }
+    }
+
+    if (part.type === 'tactswitch') {
+      const latched = Boolean(part.dims.latched);
+      const st = document.getElementById('tactStatusText');
+      const btnLatch = document.getElementById('btnLatchTactSwitch');
+      if (st) st.textContent = latched ? 'Button: LATCHED CLOSED' : 'Button: Normally Open';
+      if (btnLatch) {
+        btnLatch.textContent = latched ? 'Unlatch (Open)' : 'Latch Closed';
+        btnLatch.classList.toggle('btn-sage', !latched);
+        btnLatch.classList.toggle('btn-rose', latched);
+      }
+    }
+
+    if (part.type === 'pi5_cooler') {
+      const hasArmor = part.dims.includeArmorBase !== false;
+      const btnArmor = document.getElementById('btnTogglePi5ArmorBase');
+      if (btnArmor) {
+        btnArmor.textContent = hasArmor ? 'Remove Armor Bottom Case' : 'Include Armor Bottom Case';
+        btnArmor.classList.toggle('btn-sage', !hasArmor);
+      }
+      actions.syncPi5CoolerFanUi?.(part);
+    }
+
     if (part.type === 'battery') {
       const isOpen = Boolean(part.dims.coverOpen);
       const btn = document.getElementById('btnToggleBatteryCover');
       btn.textContent = isOpen ? 'Put Rubber Port Cover On' : 'Remove Rubber Port Cover';
       btn.classList.toggle('btn-sage', !isOpen);
+
+      const isOn = part.dims.poweredOn !== false;
+      const pSt = document.getElementById('batteryPowerStatusText');
+      const pBtn = document.getElementById('btnToggleBatteryPower');
+      if (pSt) pSt.textContent = isOn ? 'USB Output: ON (5.05V)' : 'USB Output: OFF (0.0V)';
+      if (pBtn) {
+        pBtn.textContent = isOn ? 'Turn Output OFF' : 'Turn Output ON';
+        pBtn.classList.toggle('btn-sage', !isOn);
+        pBtn.classList.toggle('btn-rose', isOn);
+      }
     }
 
     const isAaHolder = part.type === 'aa2_holder' || part.type === 'aa4_holder';
@@ -389,8 +578,12 @@ export function initPartsInspector() {
     document.getElementById('breadboardHelpers').classList.toggle('hidden', !isBreadboardPart(part));
     document.getElementById('ledHelpers').classList.toggle('hidden', part.type !== 'led');
     document.getElementById('resistorHelpers').classList.toggle('hidden', part.type !== 'resistor');
+    document.getElementById('switchHelpers')?.classList.toggle('hidden', part.type !== 'switch');
+    document.getElementById('tactSwitchHelpers')?.classList.toggle('hidden', part.type !== 'tactswitch');
+    document.getElementById('potentiometerHelpers')?.classList.toggle('hidden', part.type !== 'potentiometer');
 
     document.getElementById('heatsinkHelpers').classList.toggle('hidden', part.type !== 'heatsink');
+    document.getElementById('pi5CoolerHelpers')?.classList.toggle('hidden', part.type !== 'pi5_cooler');
     document.getElementById('batteryHelpers').classList.toggle('hidden', part.type !== 'battery');
     document.getElementById('aaHolderHelpers').classList.toggle('hidden', !isAaHolder);
     document.getElementById('circleHelpers').classList.toggle('hidden', part.type !== 'circle');
@@ -398,7 +591,9 @@ export function initPartsInspector() {
     document.getElementById('acrylicHelpers').classList.toggle('hidden', part.type !== 'acrylic');
     document.getElementById('usbPlugHelpers').classList.toggle('hidden', !isUsbPlugPart);
 
+    renderComputeGpioControls(part);
     renderPartPortsSummary(part);
+    updateSimTelemetryUi();
   }
 
   document.getElementById('btnAlignCenterX')?.addEventListener('click', () => actions.alignSelectedParts?.('centerX'));
@@ -452,6 +647,7 @@ export function initPartsInspector() {
       part.dims.color = btn.dataset.ledColor;
       part.rebuildVisual();
       part.setSelected(true);
+      appState.simDirty = true;
       recordHistory();
     });
   });
@@ -463,6 +659,7 @@ export function initPartsInspector() {
     part.name = `${e.target.value}Ω Resistor`;
     part.rebuildVisual();
     part.setSelected(true);
+    appState.simDirty = true;
     updateInspectorValues();
     actions.renderPartsList();
     recordHistory();
@@ -638,6 +835,7 @@ export function initPartsInspector() {
 
   Object.assign(actions, {
     updateInspectorValues,
+    updateSimTelemetryUi,
     syncTransformQuickBar,
     applyGizmoSnap,
     resetSelectedRotation,

@@ -102,6 +102,18 @@
               <circle cx="9" cy="9" r="2.2" />
             </svg>
           </button>
+          <div class="rail-sep"></div>
+          <button id="btnRailPowerSim" class="rail-btn btn-active" title="Toggle Live DC Power Simulation (Volts=Speed, Watts=Color)">
+            <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.2 2.2L4.5 10h4.3l-1 5.8L13.5 8H9.2z" />
+            </svg>
+          </button>
+          <button id="btnRailXrayFlow" class="rail-btn btn-active" title="Toggle Fiber-Optic X-Ray Wires &amp; Breadboard Copper Rails">
+            <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2.2 9s2.7-4.5 6.8-4.5S15.8 9 15.8 9s-2.7 4.5-6.8 4.5S2.2 9 2.2 9z" />
+              <circle cx="9" cy="9" r="2" />
+            </svg>
+          </button>
         </div>
 
         <div id="vpAxisCluster" class="vp-axis-cluster" aria-label="Camera Orientation">

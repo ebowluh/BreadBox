@@ -505,6 +505,48 @@ export function initPinnedBar() {
       },
     },
 
+    sim_power: {
+      label: 'Live Power Simulation',
+      buildControl: (wrap) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pinned-btn';
+        btn.addEventListener('click', () => {
+          actions.setSimPowerEnabled?.(!appState.simPowerEnabled);
+        });
+        wrap.appendChild(btn);
+      },
+      syncControl: (wrap) => {
+        const btn = wrap.querySelector('.pinned-btn');
+        if (!btn) return;
+        const on = Boolean(appState.simPowerEnabled);
+        btn.textContent = on ? 'Power: ON' : 'Power: OFF';
+        btn.classList.toggle('is-active', on);
+        wrap.title = 'Toggle Live DC Circuit Simulation';
+      },
+    },
+
+    sim_xray: {
+      label: 'X-Ray Electricity Flow',
+      buildControl: (wrap) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pinned-btn';
+        btn.addEventListener('click', () => {
+          actions.setSimXrayEnabled?.(!appState.simXrayEnabled);
+        });
+        wrap.appendChild(btn);
+      },
+      syncControl: (wrap) => {
+        const btn = wrap.querySelector('.pinned-btn');
+        if (!btn) return;
+        const on = Boolean(appState.simPowerEnabled && appState.simXrayEnabled);
+        btn.textContent = on ? 'X-Ray: ON' : 'X-Ray: OFF';
+        btn.classList.toggle('is-active', on);
+        wrap.title = 'Toggle Fiber-Optic X-Ray Wire & Copper Rail Flow';
+      },
+    },
+
     scene_space: {
       label: 'Orientation Space',
       buildControl: (wrap) => {

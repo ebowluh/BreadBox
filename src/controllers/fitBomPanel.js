@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { appState } from '../core/state.js';
 import { runElectricalCheck } from './electricalCheck.js';
+import { resetFriedParts } from '../core/circuitSim.js';
 
 function getCleanPartBox(part) {
   const box = new THREE.Box3();
@@ -116,7 +117,6 @@ export function initFitBomPanel() {
       }
     }
 
-    // --- PART-VS-PART 3D OVERLAP CHECK ---
     let overlapCount = 0;
     const overlapSize = new THREE.Vector3();
     for (let i = 0; i < hwBoxes.length; i++) {
@@ -135,6 +135,12 @@ export function initFitBomPanel() {
         if (
           (a.part.type === 'heatsink' && b.part.type === 'pi4') ||
           (a.part.type === 'pi4' && b.part.type === 'heatsink')
+        ) {
+          continue;
+        }
+        if (
+          (a.part.type === 'pi5_cooler' && b.part.type === 'pi5') ||
+          (a.part.type === 'pi5' && b.part.type === 'pi5_cooler')
         ) {
           continue;
         }
@@ -164,7 +170,6 @@ export function initFitBomPanel() {
       });
     }
 
-    // --- ELECTRICAL & BREADBOARD SAFETY CHECK ---
     findings.push(...runElectricalCheck());
 
     const floatingCables = cableManager.cables.filter((c) => Boolean(c.freeEndGroup));
@@ -187,6 +192,41 @@ export function initFitBomPanel() {
     }
 
     renderFindings(findings);
+  }
+
+  function updateSimDashboard() {
+    const res = appState.simResult;
+    const totalEl = document.getElementById('simTotalWattsReadout');
+    const srcEl = document.getElementById('simActiveSourcesReadout');
+    const faultEl = document.getElementById('simFaultSummaryReadout');
+    const btnHeal = document.getElementById('btnResetFriedParts');
+
+    if (!res || !appState.simPowerEnabled) {
+      if (totalEl) totalEl.textContent = '0.00 W (Sim OFF)';
+      if (srcEl) srcEl.textContent = '0 active';
+      if (faultEl) faultEl.textContent = 'Standby';
+      if (btnHeal) btnHeal.disabled = !appState.placedParts.some((p) => p._simFried);
+      return;
+    }
+
+    if (totalEl) {
+      totalEl.textContent = `${res.totalWatts.toFixed(2)} W (${Math.round(res.totalCurrentMa)} mA)`;
+    }
+    if (srcEl) {
+      srcEl.textContent = `${res.activeSources} active`;
+    }
+    if (faultEl) {
+      if (res.friedCount > 0 || res.brownoutCount > 0) {
+        faultEl.textContent = `${res.friedCount} Fried · ${res.brownoutCount} Brownout`;
+        faultEl.style.color = res.friedCount > 0 ? 'var(--pastel-rose)' : 'var(--pastel-sand)';
+      } else {
+        faultEl.textContent = 'Nominal (0 Faults)';
+        faultEl.style.color = 'var(--pastel-sage)';
+      }
+    }
+    if (btnHeal) {
+      btnHeal.disabled = res.friedCount === 0;
+    }
   }
 
   function exportBom(format) {
@@ -267,8 +307,21 @@ export function initFitBomPanel() {
   document.getElementById('btnExportBomCsv')?.addEventListener('click', () => exportBom('csv'));
   document.getElementById('btnExportBomTxt')?.addEventListener('click', () => exportBom('txt'));
 
+  document.getElementById('btnResetFriedParts')?.addEventListener('click', () => {
+    resetFriedParts();
+    actions.updateSimTelemetryUi?.();
+    actions.showNotification?.({
+      id: 'sim-healed',
+      tone: 'sage',
+      title: 'Components Replaced',
+      message: 'All fried components have been reset to healthy state.',
+      duration: 2800,
+    });
+  });
+
   Object.assign(actions, {
     runFitCheck,
     exportBom,
+    updateSimDashboard,
   });
 }

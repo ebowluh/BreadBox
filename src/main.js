@@ -5,6 +5,7 @@ import { hydrateSettingsFromDisk } from './core/settings.js';
 import { initSceneSetup } from './core/sceneSetup.js';
 import { captureHistoryEntry } from './core/history.js';
 import { initPersistence } from './core/persistence.js';
+import { updateCircuitSimulation } from './core/circuitSim.js';
 import { CableManager } from './cables/cableManager.js';
 import { initHoleCutController } from './controllers/holeCutController.js';
 import { initMeasureController } from './controllers/measureController.js';
@@ -43,6 +44,7 @@ async function boot() {
 
   appState.actions.syncUiFromConfig();
   appState.actions.refreshPortVisuals();
+  appState.actions.syncSimControlsUi?.();
   appState.undoStack.push(captureHistoryEntry());
 
   const restored = appState.actions.restoreSessionOnStartup?.() || {
@@ -95,6 +97,7 @@ async function boot() {
 
     appState.actions.updateCameraFly?.(dt);
     appState.actions.updateSceneAnimations?.(dt);
+    appState.actions.updatePartAnimations?.(dt);
 
     if (appState.cablesDirty) {
       appState.scene.updateMatrixWorld(true);
@@ -102,7 +105,10 @@ async function boot() {
       appState.actions.updateCableInspectorValues();
       appState.actions.syncSceneShadows?.();
       appState.cablesDirty = false;
+      appState.simDirty = true;
     }
+
+    updateCircuitSimulation(dt);
 
     if (appState.orbitControls.enabled) {
       appState.orbitControls.update();

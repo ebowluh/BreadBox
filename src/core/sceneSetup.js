@@ -759,7 +759,11 @@ export function initSceneSetup() {
   const initH = container.clientHeight || window.innerHeight || 720;
   const initSettings = getSettings();
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+    stencil: true,
+  });
   renderer.setPixelRatio(Math.max(0.75, Math.min(2.5, Number(initSettings.renderScale) || 1.5)));
   renderer.setSize(initW, initH);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;

@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import { addBox } from './helpers.js';
+import {
+  createFlowCoreShaderMaterial,
+  configureXrayFlowMesh,
+  applyFlowStateToShader,
+  voltsToFlowSpeed,
+} from '../core/circuitSim.js';
 
 export const meta = {
   type: 'breadboard400',
@@ -88,6 +94,28 @@ export function getBreadboardLayout(type, dims) {
     }
   }
 
+  const netSpans = new Map();
+  holes.forEach((hole) => {
+    let span = netSpans.get(hole.netId);
+    if (!span) {
+      span = {
+        netId: hole.netId,
+        kind: hole.kind,
+        axis: hole.kind === 'rail' ? 'x' : 'z',
+        minX: hole.x,
+        maxX: hole.x,
+        minZ: hole.z,
+        maxZ: hole.z,
+      };
+      netSpans.set(hole.netId, span);
+    } else {
+      span.minX = Math.min(span.minX, hole.x);
+      span.maxX = Math.max(span.maxX, hole.x);
+      span.minZ = Math.min(span.minZ, hole.z);
+      span.maxZ = Math.max(span.maxZ, hole.z);
+    }
+  });
+
   return {
     type,
     w,
@@ -99,6 +127,7 @@ export function getBreadboardLayout(type, dims) {
     mainRowZ,
     startX,
     holes,
+    netSpans,
   };
 }
 
@@ -121,7 +150,6 @@ function createBreadboardFaceplateTextures(layout) {
   const toPxX = (mmX) => (mmX + w / 2) * pxPerMm;
   const toPxY = (mmZ) => (mmZ + d / 2) * pxPerMm;
 
-  // Muted matte warm-ivory ABS faceplate (avoids harsh glare)
   ctx.fillStyle = '#c4bfb2';
   ctx.fillRect(0, 0, W, H);
   btx.fillStyle = '#d4d4d4';
@@ -210,10 +238,63 @@ function createBreadboardFaceplateTextures(layout) {
   return { colorTex, bumpTex };
 }
 
+function buildInternalCopperRails(group, layout, baseH) {
+  const copperMat = new THREE.MeshStandardMaterial({
+    color: 0xcc7b46,
+    metalness: 0.88,
+    roughness: 0.26,
+  });
+
+  const mainSpans = [];
+  const railSpans = [];
+  layout.netSpans.forEach((sp) => {
+    if (sp.kind === 'rail') railSpans.push(sp);
+    else mainSpans.push(sp);
+  });
+
+  const stripY = baseH + 0.92;
+  const dummy = new THREE.Object3D();
+
+  if (mainSpans.length > 0) {
+    const first = mainSpans[0];
+    const lenZ = Math.max(2.0, first.maxZ - first.minZ + 1.45);
+    const mainBarGeo = new THREE.BoxGeometry(1.18, 0.55, lenZ);
+    const mainInst = new THREE.InstancedMesh(mainBarGeo, copperMat, mainSpans.length);
+    mainInst.raycast = () => {};
+    mainSpans.forEach((sp, idx) => {
+      dummy.position.set(sp.minX, stripY, (sp.minZ + sp.maxZ) * 0.5);
+      dummy.scale.set(1, 1, 1);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      mainInst.setMatrixAt(idx, dummy.matrix);
+    });
+    mainInst.instanceMatrix.needsUpdate = true;
+    group.add(mainInst);
+  }
+
+  if (railSpans.length > 0) {
+    const unitRailGeo = new THREE.BoxGeometry(1.0, 0.55, 1.24);
+    const railInst = new THREE.InstancedMesh(unitRailGeo, copperMat, railSpans.length);
+    railInst.raycast = () => {};
+    railSpans.forEach((sp, idx) => {
+      const lenX = Math.max(4.0, sp.maxX - sp.minX + 1.8);
+      dummy.position.set((sp.minX + sp.maxX) * 0.5, stripY, sp.minZ);
+      dummy.scale.set(lenX, 1, 1);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      railInst.setMatrixAt(idx, dummy.matrix);
+    });
+    railInst.instanceMatrix.needsUpdate = true;
+    group.add(railInst);
+  }
+
+  return stripY + 0.42;
+}
+
 function buildInstancedHoleWellsAndClips(group, layout) {
   const { holes, h } = layout;
   const count = holes.length;
-  if (count === 0) return;
+  if (count === 0) return { wellInst: null, wellMat: null };
 
   const holeSize = 1.16;
   const wellDepth = 2.25;
@@ -248,9 +329,9 @@ function buildInstancedHoleWellsAndClips(group, layout) {
 
   const clipGeo = new THREE.BoxGeometry(0.24, 1.35, 0.78);
   const clipMat = new THREE.MeshStandardMaterial({
-    color: 0xb4bac4,
-    metalness: 0.85,
-    roughness: 0.28,
+    color: 0xd48e5d,
+    metalness: 0.86,
+    roughness: 0.26,
   });
   const clipInst = new THREE.InstancedMesh(clipGeo, clipMat, count * 2);
 
@@ -276,43 +357,75 @@ function buildInstancedHoleWellsAndClips(group, layout) {
   clipInst.instanceMatrix.needsUpdate = true;
 
   group.add(wellInst, clipInst);
+  return { wellInst, wellMat };
+}
+
+function disposeCopperFlowGroup(flowGroup) {
+  while (flowGroup.children.length > 0) {
+    const ch = flowGroup.children[0];
+    flowGroup.remove(ch);
+    if (ch.geometry) ch.geometry.dispose();
+    if (ch.material) ch.material.dispose();
+  }
 }
 
 export function buildBreadboardMesh(type, { dims, group: g }) {
   const layout = getBreadboardLayout(type, dims);
   const { w, d, h, hasRails } = layout;
+
   const absMat = new THREE.MeshStandardMaterial({ color: 0xc4bfb2, roughness: 0.68, metalness: 0.02 });
+  const baseBodyMat = new THREE.MeshStandardMaterial({ color: 0xbcb7aa, roughness: 0.72, metalness: 0.02 });
   const grooveMat = new THREE.MeshStandardMaterial({ color: 0x9e998c, roughness: 0.75 });
+  const backingMat = new THREE.MeshStandardMaterial({ color: 0xa1a1aa, roughness: 0.88 });
+  const darkFloorMat = new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.9 });
 
   const cavityDepth = 2.4;
   const baseH = h - cavityDepth;
+  const opaqueShellMeshes = [];
 
-  addBox(g, w, baseH, d, 0xbcb7aa, 0, baseH / 2, 0, { roughness: 0.72, metalness: 0.02 });
-  addBox(g, w - 2.0, 0.45, d - 2.0, 0xa1a1aa, 0, 0.225, 0, { roughness: 0.88 });
-  addBox(g, w - 2.2, 0.2, d - 2.2, 0x16181e, 0, baseH + 0.05, 0, { roughness: 0.9 });
+  const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(w, baseH, d), baseBodyMat);
+  baseMesh.position.set(0, baseH / 2, 0);
+  g.add(baseMesh);
+  opaqueShellMeshes.push(baseMesh);
+
+  const foamPad = new THREE.Mesh(new THREE.BoxGeometry(w - 2.0, 0.45, d - 2.0), backingMat);
+  foamPad.position.set(0, 0.225, 0);
+  g.add(foamPad);
+  opaqueShellMeshes.push(foamPad);
+
+  const cavityBacking = new THREE.Mesh(new THREE.BoxGeometry(w - 2.2, 0.2, d - 2.2), darkFloorMat);
+  cavityBacking.position.set(0, baseH + 0.05, 0);
+  g.add(cavityBacking);
+  opaqueShellMeshes.push(cavityBacking);
 
   const rimT = 1.6;
-  addBox(g, w, cavityDepth, rimT, 0xc4bfb2, 0, baseH + cavityDepth / 2, -d / 2 + rimT / 2, { roughness: 0.68 });
-  addBox(g, w, cavityDepth, rimT, 0xc4bfb2, 0, baseH + cavityDepth / 2, d / 2 - rimT / 2, { roughness: 0.68 });
-  addBox(g, rimT, cavityDepth, d - rimT * 2, 0xc4bfb2, -w / 2 + rimT / 2, baseH + cavityDepth / 2, 0, { roughness: 0.68 });
-  addBox(g, rimT, cavityDepth, d - rimT * 2, 0xc4bfb2, w / 2 - rimT / 2, baseH + cavityDepth / 2, 0, { roughness: 0.68 });
+  const shellMeshes = [
+    addBox(g, w, cavityDepth, rimT, 0xc4bfb2, 0, baseH + cavityDepth / 2, -d / 2 + rimT / 2, { roughness: 0.68 }),
+    addBox(g, w, cavityDepth, rimT, 0xc4bfb2, 0, baseH + cavityDepth / 2, d / 2 - rimT / 2, { roughness: 0.68 }),
+    addBox(g, rimT, cavityDepth, d - rimT * 2, 0xc4bfb2, -w / 2 + rimT / 2, baseH + cavityDepth / 2, 0, { roughness: 0.68 }),
+    addBox(g, rimT, cavityDepth, d - rimT * 2, 0xc4bfb2, w / 2 - rimT / 2, baseH + cavityDepth / 2, 0, { roughness: 0.68 }),
+  ];
 
   const trenchW = 4.0;
   const trenchDepth = 1.65;
-  addBox(g, w - 5.2, cavityDepth - trenchDepth, trenchW, 0xb5b0a3, 0, baseH + (cavityDepth - trenchDepth) / 2, 0, {
+  const trenchMesh = addBox(g, w - 5.2, cavityDepth - trenchDepth, trenchW, 0xb5b0a3, 0, baseH + (cavityDepth - trenchDepth) / 2, 0, {
     roughness: 0.72,
   });
+  shellMeshes.push(trenchMesh);
+
   [-trenchW / 2 - 0.55, trenchW / 2 + 0.55].forEach((tz) => {
-    addBox(g, w - 4.0, cavityDepth, 1.1, 0xc4bfb2, 0, baseH + cavityDepth / 2, tz, { roughness: 0.68 });
+    shellMeshes.push(addBox(g, w - 4.0, cavityDepth, 1.1, 0xc4bfb2, 0, baseH + cavityDepth / 2, tz, { roughness: 0.68 }));
   });
-  addBox(g, 3.0, cavityDepth, trenchW + 2.0, 0xc4bfb2, -w / 2 + 1.5, baseH + cavityDepth / 2, 0, { roughness: 0.68 });
-  addBox(g, 3.0, cavityDepth, trenchW + 2.0, 0xc4bfb2, w / 2 - 1.5, baseH + cavityDepth / 2, 0, { roughness: 0.68 });
+  shellMeshes.push(addBox(g, 3.0, cavityDepth, trenchW + 2.0, 0xc4bfb2, -w / 2 + 1.5, baseH + cavityDepth / 2, 0, { roughness: 0.68 }));
+  shellMeshes.push(addBox(g, 3.0, cavityDepth, trenchW + 2.0, 0xc4bfb2, w / 2 - 1.5, baseH + cavityDepth / 2, 0, { roughness: 0.68 }));
+  opaqueShellMeshes.push(...shellMeshes);
 
   if (hasRails) {
     [-7.0 * PITCH, 7.0 * PITCH].forEach((gz) => {
       const divider = new THREE.Mesh(new THREE.BoxGeometry(w - 1.2, cavityDepth - 0.45, 0.9), grooveMat);
       divider.position.set(0, baseH + (cavityDepth - 0.45) / 2, gz);
       g.add(divider);
+      opaqueShellMeshes.push(divider);
     });
   }
 
@@ -327,6 +440,7 @@ export function buildBreadboardMesh(type, { dims, group: g }) {
     const neck = new THREE.Mesh(new THREE.BoxGeometry(1.6, h * 0.78, 1.0), absMat);
     neck.position.set(tx, h * 0.46, d / 2 + 0.3);
     g.add(neck);
+    opaqueShellMeshes.push(tab, neck);
   }
   const endTab = new THREE.Mesh(tabGeo, absMat);
   endTab.position.set(w / 2 + 0.75, h * 0.46, 0);
@@ -334,8 +448,12 @@ export function buildBreadboardMesh(type, { dims, group: g }) {
   const endNeck = new THREE.Mesh(new THREE.BoxGeometry(1.0, h * 0.78, 1.6), absMat);
   endNeck.position.set(w / 2 + 0.3, h * 0.46, 0);
   g.add(endNeck);
+  opaqueShellMeshes.push(endTab, endNeck);
 
-  buildInstancedHoleWellsAndClips(g, layout);
+  const flowY = buildInternalCopperRails(g, layout, baseH);
+
+  const { wellInst, wellMat } = buildInstancedHoleWellsAndClips(g, layout);
+  if (wellInst) opaqueShellMeshes.push(wellInst);
 
   const { colorTex, bumpTex } = createBreadboardFaceplateTextures(layout);
   const halfSideD = (d - trenchW) / 2;
@@ -345,7 +463,7 @@ export function buildBreadboardMesh(type, { dims, group: g }) {
     map: colorTex,
     bumpMap: bumpTex,
     bumpScale: 0.4,
-    alphaTest: 0.5,
+    alphaTest: 0.45,
     transparent: false,
     roughness: 0.72,
     metalness: 0.02,
@@ -371,6 +489,168 @@ export function buildBreadboardMesh(type, { dims, group: g }) {
   const topS = new THREE.Mesh(topStripGeoS, faceMat);
   topS.position.set(0, h, trenchW / 2 + halfSideD / 2);
   g.add(topS);
+  opaqueShellMeshes.push(topN, topS);
+
+  const opaqueShellMats = Array.from(
+    new Set(
+      [
+        faceMat,
+        absMat,
+        baseBodyMat,
+        grooveMat,
+        backingMat,
+        darkFloorMat,
+        wellMat,
+        ...shellMeshes.map((sm) => sm.material),
+      ].filter(Boolean)
+    )
+  );
+
+  // Copper Rail X-Ray Flow Group (visible through opaque shell via stencil without making shell transparent)
+  const copperFlowGroup = new THREE.Group();
+  copperFlowGroup.renderOrder = 9;
+  g.add(copperFlowGroup);
+
+  let lastXrayMode = null;
+  let lastTopoSig = '';
+  let flowEntries = [];
+
+  const syncShellXray = (xrayOn) => {
+    if (lastXrayMode === xrayOn) return;
+    lastXrayMode = xrayOn;
+
+    opaqueShellMats.forEach((m) => {
+      m.stencilWrite = xrayOn;
+      m.stencilRef = 2;
+      m.stencilFunc = THREE.AlwaysStencilFunc;
+      m.stencilFail = THREE.KeepStencilOp;
+      m.stencilZFail = THREE.KeepStencilOp;
+      m.stencilZPass = xrayOn ? THREE.ReplaceStencilOp : THREE.KeepStencilOp;
+    });
+    opaqueShellMeshes.forEach((sm) => {
+      sm.renderOrder = xrayOn ? 4 : 0;
+    });
+    copperFlowGroup.visible = xrayOn;
+  };
+
+  g.userData.updateCopperFlow = (bbSim, xrayOn, _timeSec, dt) => {
+    syncShellXray(Boolean(xrayOn));
+    if (!xrayOn || !bbSim?.nets) {
+      if (flowEntries.length > 0) {
+        disposeCopperFlowGroup(copperFlowGroup);
+        flowEntries = [];
+        lastTopoSig = '';
+      }
+      return;
+    }
+
+    const segSpecs = [];
+    const sigParts = [];
+
+    bbSim.nets.forEach((netInfo) => {
+      const span = layout.netSpans.get(netInfo.netId);
+      if (!span) return;
+      const isX = span.axis === 'x';
+      const fixedVal = isX ? span.minZ : span.minX;
+
+      if (netInfo.taps.length >= 2 && netInfo.maxAmps >= 0.00001) {
+        const buckets = new Map();
+        netInfo.taps.forEach((tap) => {
+          const coord = isX ? tap.x : tap.z;
+          const key = coord.toFixed(2);
+          if (!buckets.has(key)) buckets.set(key, { coord, amps: 0 });
+          buckets.get(key).amps += tap.amps;
+        });
+        const sorted = [...buckets.values()].sort((a, b) => a.coord - b.coord);
+
+        let runningAmps = 0;
+        for (let i = 0; i < sorted.length - 1; i++) {
+          runningAmps += sorted[i].amps;
+          const absI = Math.abs(runningAmps);
+          if (absI < 0.00001) continue;
+          const c0 = sorted[i].coord;
+          const c1 = sorted[i + 1].coord;
+          if (Math.abs(c1 - c0) < 0.3) continue;
+
+          const dir = (runningAmps >= 0 ? 1 : -1) * (netInfo.directionSign || 1);
+          const watts = netInfo.volts * absI;
+          const p0 = isX ? new THREE.Vector3(c0, flowY, fixedVal) : new THREE.Vector3(fixedVal, flowY, c0);
+          const p1 = isX ? new THREE.Vector3(c1, flowY, fixedVal) : new THREE.Vector3(fixedVal, flowY, c1);
+
+          const key = `${netInfo.netId}:${c0.toFixed(1)}->${c1.toFixed(1)}`;
+          sigParts.push(key);
+          segSpecs.push({
+            key,
+            p0,
+            p1,
+            lengthMm: Math.abs(c1 - c0),
+            volts: netInfo.volts,
+            currentAmps: absI,
+            watts,
+            energized: true,
+            fault: netInfo.fault || absI > 4.2,
+            direction: dir,
+          });
+        }
+      } else if (netInfo.energized) {
+        const c0 = isX ? span.minX - 0.5 : span.minZ - 0.5;
+        const c1 = isX ? span.maxX + 0.5 : span.maxZ + 0.5;
+        const p0 = isX ? new THREE.Vector3(c0, flowY, fixedVal) : new THREE.Vector3(fixedVal, flowY, c0);
+        const p1 = isX ? new THREE.Vector3(c1, flowY, fixedVal) : new THREE.Vector3(fixedVal, flowY, c1);
+        const key = `${netInfo.netId}:static`;
+        sigParts.push(key);
+        segSpecs.push({
+          key,
+          p0,
+          p1,
+          lengthMm: Math.abs(c1 - c0),
+          volts: netInfo.volts,
+          currentAmps: 0,
+          watts: 0,
+          energized: true,
+          fault: false,
+          direction: 1,
+        });
+      }
+    });
+
+    const sig = sigParts.sort().join('|');
+    if (sig !== lastTopoSig) {
+      lastTopoSig = sig;
+      disposeCopperFlowGroup(copperFlowGroup);
+      flowEntries = segSpecs.map((seg) => {
+        const curve = new THREE.LineCurve3(seg.p0, seg.p1);
+        const geo = new THREE.TubeGeometry(curve, Math.max(4, Math.round(seg.lengthMm * 0.45)), 0.34, 6, false);
+        const mat = createFlowCoreShaderMaterial({
+          lengthMm: seg.lengthMm,
+          opacityScale: 0.98,
+          depthTest: false,
+          stencilRef: 2,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        configureXrayFlowMesh(mesh, 2);
+        copperFlowGroup.add(mesh);
+        return {
+          key: seg.key,
+          mat,
+          phase: 0,
+          lengthMm: seg.lengthMm,
+        };
+      });
+    }
+
+    for (let i = 0; i < flowEntries.length; i++) {
+      const entry = flowEntries[i];
+      const spec = segSpecs.find((s) => s.key === entry.key);
+      if (!spec) continue;
+      const speed =
+        spec.currentAmps >= 0.00001
+          ? voltsToFlowSpeed(spec.volts, spec.currentAmps)
+          : 0;
+      entry.phase = (entry.phase + speed * dt) % 620.0;
+      applyFlowStateToShader(entry.mat, spec, entry.phase);
+    }
+  };
 
   g.userData.breadboardLayout = layout;
 }

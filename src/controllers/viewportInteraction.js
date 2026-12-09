@@ -7,6 +7,7 @@ import { CONNECTOR_LABELS, DUPONT_WIRE_COLORS, isPortCompatible } from '../cable
 import { isBreadboardPart, isBreadboardPluggable } from './breadboardController.js';
 import { isCasePartType } from '../parts/casePart.js';
 import { createFlyNavigation } from './flyNavigation.js';
+import { resetFriedParts } from '../core/circuitSim.js';
 
 export function initViewportInteraction() {
   const {
@@ -28,6 +29,7 @@ export function initViewportInteraction() {
   const pointer = new THREE.Vector2();
   let leftDownPos = { x: 0, y: 0 };
   let rightDownPos = { x: 0, y: 0 };
+  let activeMomentaryTact = null;
 
   const flyNav = createFlyNavigation();
 
@@ -37,6 +39,95 @@ export function initViewportInteraction() {
   );
   pinHoverRing.visible = false;
   scene.add(pinHoverRing);
+
+  // --- LIVE POWER & X-RAY FLOW UI BINDINGS ---
+  function syncSimControlsUi() {
+    const pwrOn = Boolean(appState.simPowerEnabled);
+    const xrayOn = Boolean(appState.simXrayEnabled);
+
+    const railPwr = document.getElementById('btnRailPowerSim');
+    if (railPwr) railPwr.classList.toggle('btn-active', pwrOn);
+
+    const railXray = document.getElementById('btnRailXrayFlow');
+    if (railXray) {
+      railXray.classList.toggle('btn-active', pwrOn && xrayOn);
+      railXray.disabled = !pwrOn;
+    }
+
+    const chkPwr = document.getElementById('chkSimPower');
+    if (chkPwr) chkPwr.checked = pwrOn;
+
+    const chkXray = document.getElementById('chkSimXray');
+    if (chkXray) {
+      chkXray.checked = xrayOn;
+      chkXray.disabled = !pwrOn;
+    }
+
+    const flowSel = document.getElementById('simFlowModeSelect');
+    if (flowSel) flowSel.value = appState.simFlowMode || 'conventional';
+
+    const chkProt = document.getElementById('chkSimProtected');
+    if (chkProt) chkProt.checked = Boolean(appState.simProtectedMode);
+  }
+
+  function setSimPowerEnabled(next) {
+    appState.simPowerEnabled = Boolean(next);
+    appState.simDirty = true;
+    cableManager.updateAll(partsById);
+    syncSimControlsUi();
+    actions.updateSimTelemetryUi?.();
+    actions.syncPinnedBar?.();
+  }
+
+  function setSimXrayEnabled(next) {
+    appState.simXrayEnabled = Boolean(next);
+    appState.simDirty = true;
+    cableManager.updateAll(partsById);
+    syncSimControlsUi();
+    actions.syncPinnedBar?.();
+  }
+
+  function setSimFlowMode(mode) {
+    appState.simFlowMode = mode === 'electron' ? 'electron' : 'conventional';
+    appState.simDirty = true;
+    syncSimControlsUi();
+  }
+
+  function setSimProtectedMode(next) {
+    appState.simProtectedMode = Boolean(next);
+    appState.simDirty = true;
+    syncSimControlsUi();
+  }
+
+  function resetAllFriedParts() {
+    resetFriedParts();
+    appState.simDirty = true;
+    actions.updateSimTelemetryUi?.();
+    actions.showNotification?.({
+      id: 'sim-reset-fried',
+      tone: 'sage',
+      title: 'Damaged Parts Replaced',
+      message: 'All fried components have been reset with fresh parts.',
+      duration: 2800,
+    });
+  }
+
+  function bindSimControlEl(id, eventName, handler) {
+    const el = document.getElementById(id);
+    if (!el || el.dataset.simBound) return;
+    el.dataset.simBound = '1';
+    el.addEventListener(eventName, handler);
+  }
+
+  bindSimControlEl('btnRailPowerSim', 'click', () => setSimPowerEnabled(!appState.simPowerEnabled));
+  bindSimControlEl('btnRailXrayFlow', 'click', () => setSimXrayEnabled(!appState.simXrayEnabled));
+  bindSimControlEl('chkSimPower', 'change', (e) => setSimPowerEnabled(e.target.checked));
+  bindSimControlEl('chkSimXray', 'change', (e) => setSimXrayEnabled(e.target.checked));
+  bindSimControlEl('simFlowModeSelect', 'change', (e) => setSimFlowMode(e.target.value));
+  bindSimControlEl('chkSimProtected', 'change', (e) => setSimProtectedMode(e.target.checked));
+  bindSimControlEl('btnResetFriedParts', 'click', () => resetAllFriedParts());
+
+  syncSimControlsUi();
 
   function focusCameraOnSelection() {
     scene.updateMatrixWorld(true);
@@ -107,6 +198,7 @@ export function initViewportInteraction() {
       cableManager.updateAll(partsById);
       actions.updateCableInspectorValues();
       actions.renderCablesList();
+      appState.simDirty = true;
     } else if (attached && attached.userData.cableId !== undefined) {
       appState.draggingWaypointMesh = attached;
       cableManager.syncWaypointFromMesh(
@@ -162,6 +254,44 @@ export function initViewportInteraction() {
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  function formatCableProbeTooltip(cable) {
+    const sim = cable?._sim;
+    const baseName = cable?.label || cable?.type?.toUpperCase() || 'Cable';
+    if (!sim) return null;
+    if (sim.strands && sim.strands.length > 1) {
+      const active = sim.strands.filter((s) => s.energized || s.currentAmps > 0.0001);
+      if (active.length === 0) return `${baseName} · 0.00 V · 0.0 mA`;
+      const summary = active
+        .slice(0, 2)
+        .map((s) => `${s.label}: ${s.volts.toFixed(1)}V/${(s.currentAmps * 1000).toFixed(0)}mA/${s.watts.toFixed(2)}W`)
+        .join(' | ');
+      return `${baseName} · ${summary}`;
+    }
+    if (sim.fault) {
+      return `${baseName} · OVERLOAD: ${sim.volts.toFixed(2)} V · ${sim.amps.toFixed(2)} A · ${sim.watts.toFixed(1)} W`;
+    }
+    if (sim.amps >= 0.00008) {
+      return `${baseName} · ${sim.volts.toFixed(2)} V · ${(sim.amps * 1000).toFixed(1)} mA · ${sim.watts.toFixed(3)} W`;
+    }
+    if (sim.energized) {
+      return `${baseName} · ${sim.volts.toFixed(2)} V · 0.0 mA (Open Potential)`;
+    }
+    return `${baseName} · 0.00 V · 0.0 mA`;
+  }
+
+  function formatPartProbeTooltip(part) {
+    const sim = part?._sim;
+    if (!part || part.isCasePart || !sim) return null;
+    if (sim.fried) return `${part.name} · FRIED: ${sim.fryReason || 'Damaged'}`;
+    if (sim.brownout) {
+      return `${part.name} · Brownout ${sim.voltage.toFixed(2)} V · ${sim.currentMa.toFixed(1)} mA · ${sim.watts.toFixed(3)} W`;
+    }
+    if (sim.powered || sim.currentMa > 0.05) {
+      return `${part.name} · ${sim.voltage.toFixed(2)} V · ${sim.currentMa.toFixed(1)} mA · ${sim.watts.toFixed(3)} W`;
+    }
+    return null;
+  }
+
   viewportWrap.addEventListener('dragover', (e) => {
     if (!e.dataTransfer.types.includes('text/breadbox-part')) return;
     e.preventDefault();
@@ -214,6 +344,7 @@ export function initViewportInteraction() {
     if (hitPart && isBreadboardPart(hitPart) && isBreadboardPluggable(spawned)) {
       actions.startBreadboardPlugMode(spawned);
     }
+    appState.simDirty = true;
     actions.scheduleSessionSave?.();
   });
 
@@ -224,6 +355,30 @@ export function initViewportInteraction() {
       if (e.button === 2) rightDownPos = { x: e.clientX, y: e.clientY };
 
       flyNav.handlePointerDown(e);
+
+      if (
+        e.button === 0 &&
+        appState.simPowerEnabled &&
+        !appState.holeMode &&
+        !appState.measureMode &&
+        !appState.pendingCableDraft &&
+        !appState.pendingPlugDraft &&
+        !appState.bbPlugDraft
+      ) {
+        updatePointerFromEvent(e);
+        raycaster.setFromCamera(pointer, camera);
+        const partHits = intersectPartsPrioritized(raycaster);
+        if (partHits.length > 0 && partHits[0].object?.userData?.isInteractiveTact) {
+          const p = partsById.get(partHits[0].object.userData.partId);
+          if (p && p.type === 'tactswitch') {
+            activeMomentaryTact = p;
+            p.dims.pressed = true;
+            p.rebuildVisual();
+            if (appState.selectedParts.includes(p)) p.setSelected(true, appState.selectedPart === p);
+            appState.simDirty = true;
+          }
+        }
+      }
 
       if (!appState.holeMode || e.button !== 0) return;
 
@@ -301,7 +456,9 @@ export function initViewportInteraction() {
             : `Incompatible (needs ${needName}, port is ${gotName})`;
         renderer.domElement.style.cursor = compat ? 'pointer' : 'not-allowed';
       } else {
-        portTooltip.textContent = `${portLabel} (Click to plug / add cable)`;
+        const partObj = partsById.get(partId);
+        const pSim = appState.simPowerEnabled && partObj?._sim?.powered ? ` · ${partObj._sim.voltage.toFixed(2)}V` : '';
+        portTooltip.textContent = `${portLabel}${pSim} (Click to plug / add cable)`;
         renderer.domElement.style.cursor = 'pointer';
       }
 
@@ -315,6 +472,62 @@ export function initViewportInteraction() {
 
     if (actions.handleBreadboardPointerMove?.(e, raycaster)) return;
 
+    // Live Hover Multimeter Probe for Cables & Powered Components
+    if (
+      appState.simPowerEnabled &&
+      !appState.pendingCableDraft &&
+      !appState.pendingPlugDraft &&
+      !appState.bbPlugDraft &&
+      !appState.bbWireDraft &&
+      !appState.popupSource &&
+      !transformControls.dragging
+    ) {
+      const rect = container.getBoundingClientRect();
+      const cableHits = raycaster.intersectObjects(cableManager.getAllTubeMeshes(), false);
+      const partHits = intersectPartsPrioritized(raycaster);
+      const bestCable = cableHits[0];
+      const bestPart = partHits[0];
+
+      if (bestCable && (!bestPart || bestCable.distance < bestPart.distance)) {
+        const cObj = cableManager.cables.find((c) => c.id === bestCable.object.userData.cableId);
+        const msg = formatCableProbeTooltip(cObj);
+        if (msg) {
+          portTooltip.textContent = msg;
+          portTooltip.style.left = `${e.clientX - rect.left}px`;
+          portTooltip.style.top = `${e.clientY - rect.top}px`;
+          portTooltip.classList.remove('hidden');
+          renderer.domElement.style.cursor = 'pointer';
+          return;
+        }
+      } else if (bestPart) {
+        const found = partsById.get(bestPart.object.userData.partId);
+        if (
+          bestPart.object.userData?.isInteractiveSwitch ||
+          bestPart.object.userData?.isInteractiveTact ||
+          bestPart.object.userData?.isInteractivePowerBank
+        ) {
+          const simText = formatPartProbeTooltip(found);
+          portTooltip.textContent = simText
+            ? `${simText} (Click to toggle)`
+            : `${found.name} (Click to toggle)`;
+          portTooltip.style.left = `${e.clientX - rect.left}px`;
+          portTooltip.style.top = `${e.clientY - rect.top}px`;
+          portTooltip.classList.remove('hidden');
+          renderer.domElement.style.cursor = 'pointer';
+          return;
+        }
+        const msg = formatPartProbeTooltip(found);
+        if (msg) {
+          portTooltip.textContent = msg;
+          portTooltip.style.left = `${e.clientX - rect.left}px`;
+          portTooltip.style.top = `${e.clientY - rect.top}px`;
+          portTooltip.classList.remove('hidden');
+          renderer.domElement.style.cursor = 'default';
+          return;
+        }
+      }
+    }
+
     portTooltip.classList.add('hidden');
     renderer.domElement.style.cursor =
       appState.pendingCableDraft || appState.pendingPlugDraft || appState.bbPlugDraft || appState.bbWireDraft
@@ -325,6 +538,15 @@ export function initViewportInteraction() {
   window.addEventListener(
     'pointerup',
     (e) => {
+      if (activeMomentaryTact) {
+        const p = activeMomentaryTact;
+        activeMomentaryTact = null;
+        p.dims.pressed = false;
+        p.rebuildVisual();
+        if (appState.selectedParts.includes(p)) p.setSelected(true, appState.selectedPart === p);
+        appState.simDirty = true;
+      }
+
       if (flyNav.handlePointerUp(e)) {
         actions.scheduleSessionSave?.(350);
         return;
@@ -427,10 +649,15 @@ export function initViewportInteraction() {
       if (portHits.length > 0) {
         const { partId, portId, portKind } = portHits[0].object.userData;
         actions.completeCableToPort(partId, portId, portKind);
+        appState.simDirty = true;
         return;
       }
-      if (actions.handleBreadboardPointerUp?.(e, raycaster)) return;
+      if (actions.handleBreadboardPointerUp?.(e, raycaster)) {
+        appState.simDirty = true;
+        return;
+      }
       actions.completeCableToAir(raycaster);
+      appState.simDirty = true;
       return;
     }
 
@@ -445,7 +672,10 @@ export function initViewportInteraction() {
       return;
     }
 
-    if (actions.handleBreadboardPointerUp?.(e, raycaster)) return;
+    if (actions.handleBreadboardPointerUp?.(e, raycaster)) {
+      appState.simDirty = true;
+      return;
+    }
 
     const wpHits = raycaster.intersectObjects(cableManager.getSelectedWaypointMeshes(), false);
     if (wpHits.length > 0) {
@@ -471,7 +701,13 @@ export function initViewportInteraction() {
       actions.selectCable(bestCable.object.userData.cableId, 0, 'waypoint');
     } else if (bestPart) {
       const found = partsById.get(bestPart.object.userData.partId);
-      if (found) actions.selectPart(found, { additive: e.shiftKey });
+      if (found) {
+        // Tactile switch was already pressed on pointerdown (momentary click); don't auto-latch unless user clicks Latch or toggles rocker/battery
+        if (!bestPart.object.userData?.isInteractiveTact) {
+          actions.togglePartInteractive3D?.(found, bestPart.object);
+        }
+        actions.selectPart(found, { additive: e.shiftKey });
+      }
     } else if (!e.shiftKey) {
       actions.selectPart(null);
       actions.selectCable(null);
@@ -483,7 +719,15 @@ export function initViewportInteraction() {
     actions.cancelBreadboardWireMode?.();
   });
 
-  window.addEventListener('blur', flyNav.handleBlur);
+  window.addEventListener('blur', () => {
+    if (activeMomentaryTact) {
+      activeMomentaryTact.dims.pressed = false;
+      activeMomentaryTact.rebuildVisual();
+      activeMomentaryTact = null;
+      appState.simDirty = true;
+    }
+    flyNav.handleBlur();
+  });
   window.addEventListener('keyup', (e) => {
     flyNav.handleKeyUp(normalizeSingleKey(e.key));
     if (appState.currentView === 'workbench' && appState.cameraMode === 'fly') {
@@ -531,6 +775,7 @@ export function initViewportInteraction() {
       if (appState.currentView === 'workbench') {
         e.preventDefault();
         undo();
+        appState.simDirty = true;
       }
       return;
     }
@@ -538,6 +783,7 @@ export function initViewportInteraction() {
       if (appState.currentView === 'workbench') {
         e.preventDefault();
         redo();
+        appState.simDirty = true;
       }
       return;
     }
@@ -631,10 +877,12 @@ export function initViewportInteraction() {
     ) {
       if (appState.selectedPart || appState.selectedParts.length > 0) {
         actions.deleteSelectedPart();
+        appState.simDirty = true;
       } else if (cableManager.selectedCableId) {
         cableManager.removeCable(cableManager.selectedCableId);
         actions.selectCable(null);
         actions.renderCablesList();
+        appState.simDirty = true;
         recordHistory();
       }
     }
@@ -645,5 +893,11 @@ export function initViewportInteraction() {
     setFlySpeed: flyNav.setFlySpeed,
     updateCameraFly: flyNav.updateCameraFly,
     focusCameraOnSelection,
+    setSimPowerEnabled,
+    setSimXrayEnabled,
+    setSimFlowMode,
+    setSimProtectedMode,
+    resetAllFriedParts,
+    syncSimControlsUi,
   });
 }

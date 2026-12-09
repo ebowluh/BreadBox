@@ -85,7 +85,7 @@
             <path d="M9 2v1.6M9 14.4V16M2 9h1.6M14.4 9H16M4.1 4.1l1.1 1.1M12.8 12.8l1.1 1.1M13.9 4.1l-1.1 1.1M5.2 12.8l-1.1 1.1" />
           </svg>
         </button>
-        <button class="insp-rail-btn" data-right-tab="inspector-tools" title="Fit &amp; Electrical Check + BOM Export">
+        <button class="insp-rail-btn" data-right-tab="inspector-tools" title="Live Power, Fit &amp; Electrical Check + BOM">
           <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
             <path d="M4 4.5h10M4 9h10M4 13.5h6" />
             <path d="M12.5 13l1.5 1.5 2.5-2.8" />
@@ -145,6 +145,11 @@
               <span id="partLockedBadge" class="part-tag tag-sand hidden">LOCKED</span>
               <button id="btnFocusPart" class="mini-btn" title="Focus Camera on Part (.)">Focus</button>
             </div>
+          </div>
+
+          <div id="partSimTelemetry" class="sim-telemetry-box hidden">
+            <span id="partSimTelemetryText" class="sim-telemetry-text mono">0.00 V · 0.0 mA · 0.000 W</span>
+            <button id="btnPartReplaceFried" class="mini-btn btn-rose hidden" type="button">Replace Part</button>
           </div>
 
           <button id="btnJumpHardwareTab" class="hw-jump-pill hidden" type="button">
@@ -244,7 +249,6 @@
             </div>
           </section>
 
-          <!-- CASE-SPECIFIC HARDWARE OPTIONS (ONLY VISIBLE WHEN CASE PART IS SELECTED) -->
           <div id="caseHardwareSection" class="hidden">
             <section class="panel">
               <div class="case-summary-head">
@@ -321,7 +325,6 @@
             </section>
           </div>
 
-          <!-- PART-SPECIFIC HARDWARE OPTIONS (NON-CASE PARTS) -->
           <div id="partHardwareSection" class="hidden">
             <div id="bbPluggedStatusBox" class="bb-socket-badge hidden">
               <div class="bb-socket-title">Seated in Breadboard Sockets (Y-Lift Only)</div>
@@ -376,13 +379,49 @@
             <div id="resistorHelpers" class="panel context-panel hidden">
               <h2>Resistor Value (EIA Bands)</h2>
               <select id="resistorOhmsSelect">
+                <option value="10">10 Ω (Brn-Blk-Blk-Gold)</option>
+                <option value="47">47 Ω (Yel-Vio-Blk-Gold)</option>
+                <option value="100">100 Ω (Brn-Blk-Brn-Gold)</option>
                 <option value="220">220 Ω (Red-Red-Brn-Gold)</option>
                 <option value="330">330 Ω (Org-Org-Brn-Gold)</option>
+                <option value="470">470 Ω (Yel-Vio-Brn-Gold)</option>
                 <option value="1k">1 kΩ (Brn-Blk-Red-Gold)</option>
+                <option value="2.2k">2.2 kΩ (Red-Red-Red-Gold)</option>
                 <option value="4.7k">4.7 kΩ (Yel-Vio-Red-Gold)</option>
                 <option value="10k">10 kΩ (Brn-Blk-Org-Gold)</option>
                 <option value="100k">100 kΩ (Brn-Blk-Yel-Gold)</option>
               </select>
+            </div>
+
+            <div id="switchHelpers" class="panel context-panel hidden">
+              <h2>Rocker Power Switch</h2>
+              <span id="switchStatusText" class="context-label">Rocker State: ON (Closed)</span>
+              <button id="btnToggleMainSwitch" class="btn btn-rose" type="button" style="width: 100%;">Flip OFF</button>
+            </div>
+
+            <div id="tactSwitchHelpers" class="panel context-panel hidden">
+              <h2>Tactile Push Button</h2>
+              <span id="tactStatusText" class="context-label">Button: Normally Open</span>
+              <div class="btn-group">
+                <button id="btnHoldTactSwitch" class="btn btn-sand" type="button">Hold Push</button>
+                <button id="btnLatchTactSwitch" class="btn btn-sage" type="button">Latch Closed</button>
+              </div>
+            </div>
+
+            <div id="potentiometerHelpers" class="panel context-panel hidden">
+              <h2>10kΩ Trim Potentiometer</h2>
+              <div class="control-row" style="margin-bottom: 0;">
+                <label for="potWiperSlider">
+                  Wiper Split <span id="potWiperVal" class="mono">50% (5.0kΩ / 5.0kΩ)</span>
+                </label>
+                <input id="potWiperSlider" type="range" min="0" max="100" step="1" value="50" />
+              </div>
+            </div>
+
+            <div id="computePowerHelpers" class="panel context-panel hidden">
+              <h2>Board Power &amp; GPIO Outputs</h2>
+              <span id="computePowerStatusText" class="context-label">Unpowered (Connect 5V + GND)</span>
+              <div id="computeGpioList" class="preset-chips"></div>
             </div>
 
             <div id="heatsinkHelpers" class="panel context-panel hidden">
@@ -394,8 +433,22 @@
               </div>
             </div>
 
+            <div id="pi5CoolerHelpers" class="panel context-panel hidden">
+              <h2>Pi 5 Cooler Mount &amp; PWM Fan</h2>
+              <p class="hint" style="margin-top: 0; margin-bottom: 8px;">Snap onto Raspberry Pi 5 (60mm w/ bottom armor) and wire the 4-pin JST-SH PWM fan cable.</p>
+              <div class="btn-group" style="margin-bottom: 6px;">
+                <button id="btnSnapPi5Cooler" class="btn btn-lavender">Snap onto Pi 5</button>
+                <button id="btnWirePi5Cooler" class="btn btn-lavender">Wire Fan to Pi 5</button>
+              </div>
+              <button id="btnTogglePi5ArmorBase" class="btn btn-sage" style="width: 100%; margin-bottom: 8px;">Remove Armor Bottom Case</button>
+              <span id="pi5CoolerFanStatus" class="context-label">Fan Status: Unplugged</span>
+              <button id="btnTogglePi5Fan" class="btn btn-sand" style="width: 100%;">Turn Fan ON</button>
+            </div>
+
             <div id="batteryHelpers" class="panel context-panel hidden">
-              <h2>BZ-717 Port Bay Cover</h2>
+              <h2>BZ-717 Power Bank</h2>
+              <span id="batteryPowerStatusText" class="context-label">USB Output: ON (5.05V)</span>
+              <button id="btnToggleBatteryPower" class="btn btn-rose" type="button" style="width: 100%; margin-bottom: 6px;">Turn Output OFF</button>
               <button id="btnToggleBatteryCover" class="btn btn-sage" style="width: 100%;">Remove Rubber Port Cover</button>
             </div>
 
@@ -478,7 +531,7 @@
           </div>
         </div>
 
-        <!-- TAB 3: CABLE PROPERTIES (TAB ONLY APPEARS WHEN A CABLE IS SELECTED) -->
+        <!-- TAB 3: CABLE PROPERTIES -->
         <section id="cableInspectorPanel" class="panel hidden">
           <h2>Cable Properties</h2>
           <div class="readout-grid mono" style="margin-bottom: 8px;">
@@ -574,6 +627,25 @@
 
         <!-- TAB 4: SCENE, GRID, SNAP & LIGHTING -->
         <div id="sceneInspectorContainer" class="hidden">
+          <section class="panel">
+            <h2>Live Power &amp; X-Ray Flow</h2>
+            <label class="toggle-row">
+              <input id="chkSimPower" type="checkbox" checked />
+              <span>Live DC Power Simulation</span>
+            </label>
+            <label class="toggle-row">
+              <input id="chkSimXray" type="checkbox" checked />
+              <span>Fiber-Optic X-Ray &amp; Copper Rails</span>
+            </label>
+            <div class="control-row" style="margin-top: 6px; margin-bottom: 0;">
+              <label for="simFlowModeSelect">Current Flow Direction</label>
+              <select id="simFlowModeSelect">
+                <option value="conventional">Conventional (+ → −)</option>
+                <option value="electron">Electron Flow (− → +)</option>
+              </select>
+            </div>
+          </section>
+
           <section class="panel">
             <h2>Environment &amp; Grid</h2>
 
@@ -694,8 +766,38 @@
           </section>
         </div>
 
-        <!-- TAB 5: FIT, ELECTRICAL CHECK & BOM -->
+        <!-- TAB 5: LIVE POWER, FIT, ELECTRICAL CHECK & BOM -->
         <div id="toolsInspectorContainer" class="hidden">
+          <section class="panel">
+            <h2>Live DC Power Budget</h2>
+            <div class="readout-grid mono" style="margin-bottom: 8px;">
+              <span>Total Draw:</span><strong id="simTotalWatts">0.00 W</strong>
+              <span>Current:</span><strong id="simTotalCurrent">0 mA</strong>
+              <span>Active Sources:</span><strong id="simActiveSources">0</strong>
+              <span>Faults:</span><strong id="simFaultCount">0</strong>
+            </div>
+
+            <div class="sim-watt-legend">
+              <div class="sim-watt-bar"></div>
+              <div class="sim-watt-labels mono">
+                <span>0V</span>
+                <span>0.05W</span>
+                <span>3W</span>
+                <span>15W</span>
+                <span>Fault</span>
+              </div>
+            </div>
+
+            <label class="toggle-row" style="margin-top: 8px;">
+              <input id="chkSimProtected" type="checkbox" />
+              <span>Bench PSU Current-Limit (No Fry)</span>
+            </label>
+
+            <button id="btnResetFriedParts" class="btn btn-rose" type="button" style="width: 100%; margin-top: 6px;" disabled>
+              Replace Fried Parts
+            </button>
+          </section>
+
           <section class="panel">
             <h2>Fit &amp; Circuit Check</h2>
             <p class="hint" style="margin-top: 0; margin-bottom: 8px;">

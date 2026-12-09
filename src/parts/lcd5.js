@@ -82,9 +82,11 @@ export function build({ dims, group: g, addPort }) {
     roughness: 0.16,
     metalness: 0.05,
   });
+  screenMat.userData.nominalEmissive = 0.45;
   const screenMesh = new THREE.Mesh(screenGeo, screenMat);
   screenMesh.position.set(0, pcbH + glassH + 0.05, -0.4);
   g.add(screenMesh);
+  g.userData.screenMat = screenMat;
 
   const portBaseY = -1.6;
   addBox(g, 11.5, 4.2, 15.2, 0xcbd5e1, w / 2 - 4.2, portBaseY, -panelD * 0.22, { metalness: 0.85, roughness: 0.25 });

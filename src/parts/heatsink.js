@@ -35,18 +35,12 @@ export function build({ dims, group: g, addPort }) {
     roughness: 0.8,
   });
 
-  // Oriented to snap directly onto Pi 4B at local offset (-10.0, pcbH + 2.2, 0):
-  // - (-X, -Z) dog-leg ear at (-29, -24.5) -> Pi hole (-39, -24.5) near GPIO Pin 1 & Display
-  // - (+X, -Z) ear at (+29, -24.5) -> Pi hole (+19, -24.5) near PoE & Ethernet
-  // - (+X, +Z) ear at (+29, +24.5) -> Pi hole (+19, +24.5) near Audio & USB2
-  // - Solid bridge rail along -Z clears 40-pin GPIO header cleanly
   const baseH = 2.6 * sy;
   const finH = Math.max(2.0, h - baseH);
   const fanCenterX = -4.5 * sx;
   const fanCenterZ = 0.0 * sz;
   const fanR = 14.8 * Math.min(sx, sz);
 
-  // 1. CNC-Machined Aluminum Baseplate (44mm left fan block + 4mm notch + right fin block)
   addBox(g, 44.0 * sx, baseH, 39.0 * sz, 0x16181d, -4.0 * sx, baseH / 2, 0.5 * sz, {
     metalness: 0.72,
     roughness: 0.34,
@@ -56,7 +50,6 @@ export function build({ dims, group: g, addPort }) {
     roughness: 0.34,
   });
 
-  // Bottom thermal contact pedestals (drops down to touch SoC & RAM while clearing SMD caps)
   addBox(g, 14.0 * sx, 0.6 * sy, 14.0 * sz, 0x1c1f26, -3.5 * sx, -0.25 * sy, -3.0 * sz, {
     metalness: 0.78,
     roughness: 0.3,
@@ -66,13 +59,11 @@ export function build({ dims, group: g, addPort }) {
     roughness: 0.3,
   });
 
-  // Solid bridge spine along -Z (adjacent to 40-pin GPIO header)
   addBox(g, 58.0 * sx, h * 0.74, 5.2 * sz, 0x16181d, 3.0 * sx, (h * 0.74) / 2, -16.8 * sz, {
     metalness: 0.72,
     roughness: 0.34,
   });
 
-  // 2. Three Pi-Aligned Mounting Ears + M2.5 Stand-off Screws
   const ears = [
     { hx: -29.0 * sx, hz: -24.5 * sz, tabW: 6.4 * sx, tabD: 11.0 * sz, cx: -28.8 * sx, cz: -21.5 * sz },
     { hx: 29.0 * sx, hz: -24.5 * sz, tabW: 6.2 * sx, tabD: 9.0 * sz, cx: 28.9 * sx, cz: -21.8 * sz },
@@ -88,7 +79,6 @@ export function build({ dims, group: g, addPort }) {
     bore.position.set(e.hx, (h * 0.68) / 2, e.hz);
     g.add(bore);
 
-    // M2.5 pan-head mounting screw & threaded standoff leg below
     const screwHead = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 2.1, 1.1, 16), screwMat);
     screwHead.position.set(e.hx, h * 0.68 + 0.55, e.hz);
     g.add(screwHead);
@@ -98,7 +88,6 @@ export function build({ dims, group: g, addPort }) {
     g.add(standoffLeg);
   });
 
-  // 3. 11 Horizontal Anodized Aluminum Cooling Fins with Circular Fan Pocket
   const finCount = 11;
   const finZStart = -15.5 * sz;
   const finZEnd = 19.2 * sz;
@@ -107,7 +96,6 @@ export function build({ dims, group: g, addPort }) {
   for (let i = 0; i < finCount; i++) {
     const zFin = finZStart + ((finZEnd - finZStart) * i) / (finCount - 1);
 
-    // Right (+X) narrower fin block (adjacent to Ethernet/USB3)
     const rightXMin = 21.0 * sx;
     const rightXMax = 32.0 * sx;
     const rightFin = new THREE.Mesh(
@@ -117,7 +105,6 @@ export function build({ dims, group: g, addPort }) {
     rightFin.position.set((rightXMin + rightXMax) / 2, baseH + finH / 2, zFin);
     g.add(rightFin);
 
-    // Left (-X) 44mm fin block, milled cleanly around circular fan pocket
     const leftXMin = -26.0 * sx;
     const leftXMax = 18.0 * sx;
     const dz = Math.abs(zFin - fanCenterZ);
@@ -153,7 +140,6 @@ export function build({ dims, group: g, addPort }) {
     }
   }
 
-  // 4. Recessed Axial Fan: Dark Well + 2 Silver Mounting Screws + 5 Swept Blades + Hub
   const fanWell = new THREE.Mesh(
     new THREE.CylinderGeometry(fanR - 0.3, fanR - 0.3, 0.4, 32),
     boreMat
@@ -169,6 +155,7 @@ export function build({ dims, group: g, addPort }) {
 
   const fanGrp = new THREE.Group();
   fanGrp.position.set(fanCenterX, baseH + finH * 0.56, fanCenterZ);
+  fanGrp.rotation.y = Number(dims._fanAngle) || 0;
 
   const hubR = 7.1 * Math.min(sx, sz);
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(hubR, hubR, finH * 0.5, 28), fanMat);
@@ -203,8 +190,8 @@ export function build({ dims, group: g, addPort }) {
     fanGrp.add(pivot);
   }
   g.add(fanGrp);
+  g.userData.coolerImpeller = fanGrp;
 
-  // 5. Three Real Connectable Wire Exit Ports (facing GPIO Pins 4, 6, 8 at -X, -Z)
   addPort('pwm_5v', '5V Red Wire', 0xef4444, [-21.5 * sx, baseH + finH * 0.45, -16.5 * sz], [-0.25, 0.55, -0.8]);
   addPort('pwm_gnd', 'GND Black Wire', 0x475569, [-19.0 * sx, baseH + finH * 0.45, -16.5 * sz], [0, 0.55, -0.83]);
   addPort('pwm_txd', 'GPIO14 Blue Wire', 0x60a5fa, [-16.5 * sx, baseH + finH * 0.45, -16.5 * sz], [0.2, 0.55, -0.8]);

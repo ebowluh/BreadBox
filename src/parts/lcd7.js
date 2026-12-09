@@ -42,18 +42,18 @@ export function build({ dims, group: g, addPort }) {
   const kaliTex = createKaliScreenTexture();
   const screenGeo = new THREE.PlaneGeometry(w - 11.0, panelD - 11.0);
   screenGeo.rotateX(-Math.PI / 2);
-  const screenMesh = new THREE.Mesh(
-    screenGeo,
-    new THREE.MeshStandardMaterial({
-      map: kaliTex,
-      emissiveMap: kaliTex,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.45,
-      roughness: 0.16,
-    })
-  );
+  const screenMat = new THREE.MeshStandardMaterial({
+    map: kaliTex,
+    emissiveMap: kaliTex,
+    emissive: 0xffffff,
+    emissiveIntensity: 0.45,
+    roughness: 0.16,
+  });
+  screenMat.userData.nominalEmissive = 0.45;
+  const screenMesh = new THREE.Mesh(screenGeo, screenMat);
   screenMesh.position.set(0, pcbH + glassH + 0.05, 0);
   g.add(screenMesh);
+  g.userData.screenMat = screenMat;
 
   const portY = -1.6;
   addBox(g, 12.0, 4.4, 15.5, 0xcbd5e1, w / 2 - 4.5, portY, -panelD * 0.24, { metalness: 0.85 });

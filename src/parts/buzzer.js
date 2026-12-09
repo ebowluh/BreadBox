@@ -23,6 +23,10 @@ export function build({ dims, group: g, addPort }) {
   const negMat = createPinMaterial(getSignalPinColor('GND'));
   const markMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
 
+  const bodyGrp = new THREE.Group();
+  g.add(bodyGrp);
+  g.userData.buzzerBodyGroup = bodyGrp;
+
   const shape = new THREE.Shape();
   shape.absarc(0, 0, r, 0, Math.PI * 2, false);
   const hole = new THREE.Path();
@@ -33,21 +37,42 @@ export function build({ dims, group: g, addPort }) {
   shellGeo.rotateX(-Math.PI / 2);
   const shell = new THREE.Mesh(shellGeo, bodyMat);
   shell.position.set(0, baseY + 1.2, 0);
-  g.add(shell);
+  bodyGrp.add(shell);
 
   const baseDisc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 1.2, 28), darkMat);
   baseDisc.position.set(0, baseY + 0.6, 0);
-  g.add(baseDisc);
+  bodyGrp.add(baseDisc);
 
   const piezo = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.3, 20), brassMat);
   piezo.position.set(0, baseY + bodyH - 2.2, 0);
-  g.add(piezo);
+  bodyGrp.add(piezo);
 
   const pH = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.15, 0.4), markMat);
   pH.position.set(-3.4, baseY + bodyH + 0.05, 0);
   const pV = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.15, 1.6), markMat);
   pV.position.set(-3.4, baseY + bodyH + 0.05, 0);
-  g.add(pH, pV);
+  bodyGrp.add(pH, pV);
+
+  // Visual acoustic pulse rings when powered
+  const ringGeo = new THREE.RingGeometry(2.1, 2.55, 24);
+  ringGeo.rotateX(-Math.PI / 2);
+  const buzzerRings = [];
+  for (let i = 0; i < 3; i++) {
+    const rMat = new THREE.MeshBasicMaterial({
+      color: 0xd8c48a,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(ringGeo, rMat);
+    ring.position.set(0, baseY + bodyH + 0.3, 0);
+    ring.visible = false;
+    ring.raycast = () => {};
+    g.add(ring);
+    buzzerRings.push(ring);
+  }
+  g.userData.buzzerRings = buzzerRings;
 
   const pinH = 4.2 + lift;
   const pinCenterY = (4.2 - lift) * 0.5;

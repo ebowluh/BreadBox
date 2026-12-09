@@ -11,9 +11,14 @@ export const meta = {
 };
 
 export const RESISTOR_VALUES = {
+  '10': { label: '10 Ω (Brn-Blk-Blk-Gold)', bands: [0x78350f, 0x111317, 0x111317, 0xeab308] },
+  '47': { label: '47 Ω (Yel-Vio-Blk-Gold)', bands: [0xfacc15, 0x7e22ce, 0x111317, 0xeab308] },
+  '100': { label: '100 Ω (Brn-Blk-Brn-Gold)', bands: [0x78350f, 0x111317, 0x78350f, 0xeab308] },
   '220': { label: '220 Ω (Red-Red-Brn-Gold)', bands: [0xdc2626, 0xdc2626, 0x78350f, 0xeab308] },
   '330': { label: '330 Ω (Org-Org-Brn-Gold)', bands: [0xf97316, 0xf97316, 0x78350f, 0xeab308] },
+  '470': { label: '470 Ω (Yel-Vio-Brn-Gold)', bands: [0xfacc15, 0x7e22ce, 0x78350f, 0xeab308] },
   '1k': { label: '1 kΩ (Brn-Blk-Red-Gold)', bands: [0x78350f, 0x111317, 0xdc2626, 0xeab308] },
+  '2.2k': { label: '2.2 kΩ (Red-Red-Red-Gold)', bands: [0xdc2626, 0xdc2626, 0xdc2626, 0xeab308] },
   '4.7k': { label: '4.7 kΩ (Yel-Vio-Red-Gold)', bands: [0xfacc15, 0x7e22ce, 0xdc2626, 0xeab308] },
   '10k': { label: '10 kΩ (Brn-Blk-Org-Gold)', bands: [0x78350f, 0x111317, 0xf97316, 0xeab308] },
   '100k': { label: '100 kΩ (Brn-Blk-Yel-Gold)', bands: [0x78350f, 0x111317, 0xfacc15, 0xeab308] },
@@ -40,12 +45,11 @@ export function build({ dims, group: g, addPort }) {
   ];
   const bodyGeo = new THREE.LatheGeometry(lathePts, 24);
   bodyGeo.rotateZ(-Math.PI / 2);
-  const bodyMesh = new THREE.Mesh(
-    bodyGeo,
-    new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.48, metalness: 0.04 })
-  );
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.48, metalness: 0.04 });
+  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
   bodyMesh.position.set(0, bodyY, 0);
   g.add(bodyMesh);
+  g.userData.resistorBodyMat = bodyMat;
 
   const bandPositions = [
     { x: -2.0, r: 1.23, w: 0.55 },

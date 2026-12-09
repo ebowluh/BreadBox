@@ -1,3 +1,4 @@
+// src/cables/freeEndMeshes.js
 import * as THREE from 'three';
 import { CABLE_TYPES } from './cableCatalog.js';
 
@@ -284,6 +285,18 @@ export function buildFreeEndMesh(cable, kind = 'usba', freeEndData = null, freeE
     }
     cable.freeEndWireLocalX = addFreeEndStrainRelief(
       fg, -2.8, 2.4, 1.4, Math.max(wireR * 1.15, 1.1), 2, darkMat, darkMat
+    );
+  } else if (kind === 'pwm_4pin' || (kind === 'pwm' && spec.plugStyle === 'pwm_4pin')) {
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(4.8, 2.3, 5.2), whiteJstMat);
+    fg.add(housing);
+    for (let i = 0; i < 4; i++) {
+      const pz = (i - 1.5) * 1.0;
+      const hole = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.1, 0.5), darkMat);
+      hole.position.set(2.0, 0, pz);
+      fg.add(hole);
+    }
+    cable.freeEndWireLocalX = addFreeEndStrainRelief(
+      fg, -2.4, 2.0, 1.1, Math.max(wireR * 1.15, 0.85), 2, darkMat, darkMat
     );
   } else if (kind === 'pwm') {
     const housing = new THREE.Mesh(new THREE.BoxGeometry(8.5, 3.2, 8.2), gripMat);

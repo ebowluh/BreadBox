@@ -12,7 +12,7 @@ export const meta = {
   label: '49800mAh Power Bank',
   defaultName: '49800mAh Battery',
   defaultMount: 'base',
-  dims: { w: 142.2, d: 73.7, h: 21.3, coverOpen: false },
+  dims: { w: 142.2, d: 73.7, h: 21.3, coverOpen: false, poweredOn: true },
 };
 
 function buildBeveledXZGeo(ptsXZ, yMin, yMax, bevelSize = 0.55, bevelThickness = 0.9, bevelSegments = 2) {
@@ -173,6 +173,7 @@ function makeSolidPortShapeGeo(buildFn, depth) {
 export function build({ dims, group: g, addPort }) {
   const { w, d, h } = dims;
   const coverOpen = Boolean(dims.coverOpen);
+  const isOn = dims.poweredOn !== false;
   const sx = w / 142.2;
   const sz = d / 73.7;
   const sy = h / 21.3;
@@ -258,16 +259,34 @@ export function build({ dims, group: g, addPort }) {
   const pwrX = w / 2 - 14.5 * sx;
   const pwrZ = d / 2 + 0.05;
   addBox(g, 9.6 * sx, 7.6 * sy, 1.0 * sz, 0x7c2d12, pwrX, h * 0.5, pwrZ, { roughness: 0.6 });
-  addBox(g, 8.4 * sx, 6.4 * sy, 1.1 * sz, 0xf97316, pwrX, h * 0.5, pwrZ + 0.25, { roughness: 0.42 });
+  const pwrBtnMesh = addBox(g, 8.4 * sx, 6.4 * sy, 1.1 * sz, 0xf97316, pwrX, h * 0.5, pwrZ + 0.25, {
+    roughness: 0.42,
+  });
+  pwrBtnMesh.userData.isInteractivePowerBank = true;
 
   const iconMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.55 });
   const pwrRing = new THREE.Mesh(new THREE.TorusGeometry(1.7 * sy, 0.34, 8, 20, Math.PI * 1.65), iconMat);
   pwrRing.rotation.z = Math.PI * 0.18;
   pwrRing.position.set(pwrX, h * 0.5, pwrZ + 0.85 * sz);
+  pwrRing.userData.isInteractivePowerBank = true;
   g.add(pwrRing);
   const pwrBar = new THREE.Mesh(new THREE.BoxGeometry(2.0 * sx, 0.58, 0.3), iconMat);
   pwrBar.position.set(pwrX + 0.95 * sx, h * 0.5, pwrZ + 0.85 * sz);
+  pwrBar.userData.isInteractivePowerBank = true;
   g.add(pwrBar);
+
+  // 4 Battery charge level LEDs along side near power button
+  const ledMat = new THREE.MeshStandardMaterial({
+    color: isOn ? 0x22c55e : 0x1e293b,
+    emissive: isOn ? 0x22c55e : 0x000000,
+    emissiveIntensity: isOn ? 0.95 : 0,
+    roughness: 0.25,
+  });
+  for (let i = 0; i < 4; i++) {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.62 * sy, 10, 10), ledMat);
+    dot.position.set(pwrX - (9.0 + i * 2.6) * sx, h * 0.5, pwrZ + 0.45 * sz);
+    g.add(dot);
+  }
 
   addBox(g, 3.6 * sx, 3.2 * sy, 16.0 * sz, 0x111317, w / 2 - 5.2 * sx, h + 0.35, 0, { roughness: 0.6 });
 
