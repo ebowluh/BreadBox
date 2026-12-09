@@ -97,10 +97,17 @@ export function evaluateFootprint(bbPart, layout, anchorHole, rule, rotSteps = 0
   if (rule.requiresTrenchStraddle) {
     centerX = anchorHole.x + (rule.halfStepX ? 0.5 * PITCH : 0);
     const refZ = localPt ? localPt.z : anchorHole.z;
-    const maxShift = rule.straddleMaxShift ?? 1;
-    if (refZ < -2.0 * PITCH) centerZ = -maxShift * PITCH;
-    else if (refZ > 2.0 * PITCH) centerZ = maxShift * PITCH;
-    else centerZ = 0;
+    if (rule.straddleHalfStepZ) {
+      if (refZ < -2.2 * PITCH) centerZ = -1.5 * PITCH;
+      else if (refZ > 2.2 * PITCH) centerZ = 1.5 * PITCH;
+      else if (refZ < 0) centerZ = -0.5 * PITCH;
+      else centerZ = 0.5 * PITCH;
+    } else {
+      const maxShift = rule.straddleMaxShift ?? 1;
+      if (refZ < -2.0 * PITCH) centerZ = -maxShift * PITCH;
+      else if (refZ > 2.0 * PITCH) centerZ = maxShift * PITCH;
+      else centerZ = 0;
+    }
   } else {
     const shift = rule.anchorShift || { dx: 0, dz: 0 };
     const rotShift = rotateGridOffset(shift.dx, shift.dz, rotSteps);

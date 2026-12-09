@@ -3,6 +3,10 @@ import * as pi4 from './pi4.js';
 import * as pi5 from './pi5.js';
 import * as heatsink from './heatsink.js';
 import * as esp32 from './esp32.js';
+import * as esp32Wroom32 from './esp32Wroom32.js';
+import * as esp32S3 from './esp32S3.js';
+import * as esp32C6 from './esp32C6.js';
+import * as esp32C3SuperMini from './esp32C3SuperMini.js';
 import * as pico from './pico.js';
 import * as picow from './picow.js';
 import * as cyd from './cyd.js';
@@ -67,6 +71,10 @@ const PART_MODULES = [
   pi5,
   heatsink,
   esp32,
+  esp32Wroom32,
+  esp32S3,
+  esp32C6,
+  esp32C3SuperMini,
   pico,
   picow,
   cyd,
@@ -150,8 +158,48 @@ const CATALOG_EXTRAS = {
     mountable: true,
     breadboardReady: true,
     usbPower: true,
-    desc: 'NodeMCU ESP32-DEVKITV1 (30-pin HW-463). Straddles standard breadboards.',
+    desc: 'NodeMCU ESP32-DEVKITV1 (30-pin HW-463) with ESP-WROOM-32, CP2102, and Micro-USB.',
     specs: { Power: '5V Micro-USB / VIN', CPU: 'Dual-Core LX6 @ 240MHz', Memory: '520KB SRAM + 4MB Flash', Radio: 'Wi-Fi 802.11n + BLE 4.2' },
+  },
+  esp32_wroom32: {
+    category: 'Compute',
+    mountKind: 'bb',
+    mountBadge: '2.54mm BB',
+    mountable: true,
+    breadboardReady: true,
+    usbPower: true,
+    desc: 'Espressif ESP32-DevKitC-32E (38-pin WROOM-32) exposing full SPI flash & GPIO headers.',
+    specs: { Power: '5V Micro-USB / 5V Pin', CPU: 'Dual-Core LX6 @ 240MHz', Memory: '520KB SRAM + 4MB Flash', IO: '38-Pin Breadboard Header' },
+  },
+  esp32_s3: {
+    category: 'Compute',
+    mountKind: 'bb',
+    mountBadge: '2.54mm BB',
+    mountable: true,
+    breadboardReady: true,
+    usbPower: true,
+    desc: 'ESP32-S3-DevKitC-1 (44-pin) with dual USB-C (OTG + UART), WS2812 RGB, and AI/vector LX7.',
+    specs: { Power: '5V Dual USB-C / 5V Pin', CPU: 'Dual-Core LX7 @ 240MHz', Memory: '512KB SRAM + Octal PSRAM', Radio: 'Wi-Fi 802.11n + BLE 5.0' },
+  },
+  esp32_c6: {
+    category: 'Compute',
+    mountKind: 'bb',
+    mountBadge: '2.54mm BB',
+    mountable: true,
+    breadboardReady: true,
+    usbPower: true,
+    desc: 'ESP32-C6-DevKitC-1 (32-pin) RISC-V board with Wi-Fi 6, Zigbee/Thread 802.15.4, and dual USB-C.',
+    specs: { Power: '5V Dual USB-C / 5V Pin', CPU: 'RISC-V 32-Bit @ 160MHz', Radio: 'Wi-Fi 6 + BLE 5.3 + 802.15.4', IO: '32-Pin + RGB LED' },
+  },
+  esp32_c3_supermini: {
+    category: 'Compute',
+    mountKind: 'bb',
+    mountBadge: '2.54mm BB',
+    mountable: true,
+    breadboardReady: true,
+    usbPower: true,
+    desc: 'Ultra-compact 16-pin ESP32-C3 SuperMini with USB-C, ceramic chip antenna, and RISC-V core.',
+    specs: { Power: '5V USB-C / 5V Pin', CPU: 'RISC-V 32-Bit @ 160MHz', Memory: '400KB SRAM + 4MB Flash', Footprint: '22.5 × 18.0mm (16-Pin)' },
   },
   pico: {
     category: 'Compute',

@@ -1,7 +1,5 @@
-import * as THREE from 'three';
-import { buildRoundedPlateWithHoles } from '../cutoutGeometry.js';
-import { addBox } from './helpers.js';
-import { getSignalPinColor, createPinMaterial } from './pinColors.js';
+import { getSignalPinColor } from './pinColors.js';
+import { buildEsp32FamilyBoard } from './esp32Shared.js';
 
 export const meta = {
   type: 'esp32',
@@ -47,229 +45,73 @@ export const ESP32_BOT_PINS = [
   { label: 'VIN', signal: 'VCC_5V', voltage: 5.0, color: getSignalPinColor('VCC_5V') },
 ];
 
-function createEsp32TopSilkscreen() {
-  const W = 1024;
-  const H = 560;
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
+export const ESP32_DEVKITV1_CFG = {
+  variant: 'esp32',
+  w: 51.5,
+  d: 28.0,
+  cornerR: 1.8,
+  maskHex: '#13151a',
+  edgeHex: '#1a1d24',
+  pourHex: '#181c23',
+  traceHex: '#283140',
+  rfKeepoutMm: 7.2,
+  pinsPerSide: 15,
+  pinStartX: -51.5 / 2 + 7.9,
+  rowHalfZ: (9 * 2.54) / 2,
+  bbRowHalfZ: 4.5,
+  pinLabelZ: 13.08,
+  pinLabelFont: '700 26px monospace',
+  pinLabelRot: 180,
+  pinViaFanout: true,
+  mountHoles: [
+    [-23.35, -11.6, 0.95],
+    [23.35, -11.6, 0.95],
+    [-23.35, 11.6, 0.95],
+    [23.35, 11.6, 0.95],
+  ],
+  extraTraces: [
+    { pts: [[22.6, -0.45], [19.4, -0.45], [16.5, -3.4], [14.8, -3.4]], w: 2.0 },
+    { pts: [[22.6, 0.45], [19.4, 0.45], [16.5, -2.5], [14.8, -2.5]], w: 2.0 },
+    { pts: [[17.7, 11.43], [16.0, 9.6], [14.0, 7.6], [13.0, 6.8]], w: 2.5 },
+    { pts: [[13.0, 3.0], [10.4, 3.0], [7.4, 5.8], [2.8, 6.9]], w: 2.3 },
+    { pts: [[17.7, -11.43], [15.5, -9.2], [11.0, -9.2], [9.0, -7.2]], endVia: true, w: 2.3 },
+    { pts: [[11.0, -4.8], [9.2, -3.2], [7.6, 0.4]], w: 1.9 },
+    { pts: [[10.8, -3.6], [8.8, -1.8], [6.2, -1.8], [2.8, -0.9]], w: 1.9 },
+    { pts: [[10.8, -5.8], [6.2, -5.8], [2.8, -4.5]], w: 1.9 },
+    { pts: [[15.2, -5.8], [18.0, -5.8], [18.0, -6.8]], w: 1.9 },
+    { pts: [[22.0, 7.4], [20.2, 7.4], [18.0, 6.8]], w: 2.0 },
+    { pts: [[22.0, -7.4], [20.2, -7.4], [18.0, -6.8]], w: 2.0 },
+    { pts: [[-0.2, -4.5], [1.4, -4.5], [2.8, -4.5]], w: 1.8 },
+    { pts: [[-0.2, -2.7], [1.4, -2.7], [2.8, -2.7]], w: 1.8 },
+    { pts: [[-0.2, -0.9], [1.4, -0.9], [2.8, -0.9]], w: 1.8 },
+    { pts: [[-0.2, 0.9], [1.4, 0.9], [2.8, 0.9]], w: 1.8 },
+    { pts: [[-0.2, 2.7], [1.4, 2.7], [2.8, 2.7]], w: 1.8 },
+    { pts: [[-0.2, 4.7], [1.4, 4.7], [2.8, 4.7]], w: 1.8 },
+  ],
+  vias: [
+    [5.4, 2.8], [5.4, -4.8], [10.2, 1.8], [10.2, -7.4], [16.0, 1.8], [20.0, 2.4], [20.0, -2.4],
+  ],
+  topSilkBoxes: [
+    [2.8, 4.7, 1.5, 1.8],
+    [2.8, 2.7, 1.5, 1.1],
+    [2.8, 0.9, 1.5, 1.1],
+    [2.8, -0.9, 1.5, 1.1],
+    [2.8, -2.7, 1.5, 1.1],
+    [2.8, -4.5, 1.5, 1.1],
+    [2.8, -6.3, 1.5, 1.8],
+  ],
+  topPins: ESP32_TOP_PINS,
+  botPins: ESP32_BOT_PINS,
+  topSilk: [
+    { text: 'EN', x: 22.0, z: 4.85, font: '700 28px monospace', rot: 180 },
+    { text: 'BOOT', x: 22.0, z: -4.85, font: '700 28px monospace', rot: 180 },
+  ],
+  botSilk: [
+    { text: 'DOIT ESP32 DEVKIT V1', x: -1.0, z: -1.6, font: '700 34px system-ui, sans-serif', rot: 90 },
+    { text: 'ESP-WROOM-32  ·  HW-463', x: -1.0, z: 2.2, font: '600 24px monospace', rot: 90 },
+  ],
+};
 
-  ctx.fillStyle = '#14161a';
-  ctx.fillRect(0, 0, W, H);
-
-  ctx.strokeStyle = '#1f2329';
-  ctx.lineWidth = 3;
-  for (let i = 0; i < 15; i++) {
-    const x = 140 + i * 52;
-    ctx.beginPath();
-    ctx.moveTo(x, 60);
-    ctx.lineTo(x, 150);
-    ctx.moveTo(x, 410);
-    ctx.lineTo(x, 500);
-    ctx.stroke();
-  }
-
-  ctx.font = '700 18px monospace';
-  ctx.textAlign = 'center';
-
-  for (let i = 0; i < 15; i++) {
-    const x = 152 + i * 50.5;
-    ctx.fillStyle = '#d4d4d8';
-    ctx.beginPath();
-    ctx.arc(x, 38, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(ESP32_TOP_PINS[i].label, x, 72);
-
-    ctx.fillStyle = '#d4d4d8';
-    ctx.beginPath();
-    ctx.arc(x, H - 38, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillText(ESP32_BOT_PINS[i].label, x, H - 56);
-  }
-
-  ctx.font = '700 22px monospace';
-  ctx.textAlign = 'left';
-  ctx.fillText('HW-463', 625, 290);
-  ctx.font = '700 18px monospace';
-  ctx.fillText('EN', 860, 425);
-  ctx.fillText('BOOT', 842, 140);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
-  return tex;
-}
-
-function createEsp32BottomSilkscreen() {
-  const W = 1024;
-  const H = 560;
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#14161a';
-  ctx.fillRect(0, 0, W, H);
-
-  ctx.fillStyle = '#f8fafc';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '700 38px system-ui, sans-serif';
-  ctx.fillText('NodeMCU-ESP32', W / 2, H / 2 - 26);
-  ctx.font = '700 36px system-ui, sans-serif';
-  ctx.fillText('ESP32 DEVKITV1', W / 2, H / 2 + 28);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-export function build({ dims, group: g, addPort }) {
-  const { w, d } = dims;
-  const lift = Math.max(0, dims.pinLift ?? dims.bbMount?.liftY ?? 0);
-  const pitch = 2.54;
-  const pinLen = 6.2;
-  const pcbY = pinLen;
-  const pcbH = 1.6;
-
-  const steelMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.88, roughness: 0.22 });
-  const plasticMat = new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.62 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.85 });
-
-  const matCache = new Map();
-  const getMat = (hex) => {
-    if (!matCache.has(hex)) matCache.set(hex, createPinMaterial(hex));
-    return matCache.get(hex);
-  };
-
-  const pcbGeo = buildRoundedPlateWithHoles({
-    width: w,
-    depth: d,
-    yMin: pcbY,
-    yMax: pcbY + pcbH,
-    radius: 2.0,
-    curveSegments: 8,
-  });
-  g.add(new THREE.Mesh(pcbGeo, new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.48 })));
-
-  const topPlane = new THREE.PlaneGeometry(w - 0.6, d - 0.6);
-  topPlane.rotateX(-Math.PI / 2);
-  const topFace = new THREE.Mesh(
-    topPlane,
-    new THREE.MeshStandardMaterial({ map: createEsp32TopSilkscreen(), roughness: 0.44 })
-  );
-  topFace.position.set(0, pcbY + pcbH + 0.03, 0);
-  g.add(topFace);
-
-  const botPlane = new THREE.PlaneGeometry(w - 0.6, d - 0.6);
-  botPlane.rotateX(Math.PI / 2);
-  botPlane.rotateY(Math.PI);
-  const botFace = new THREE.Mesh(
-    botPlane,
-    new THREE.MeshStandardMaterial({ map: createEsp32BottomSilkscreen(), roughness: 0.48 })
-  );
-  botFace.position.set(0, pcbY - 0.03, 0);
-  g.add(botFace);
-
-  [
-    [-w / 2 + 2.4, -d / 2 + 2.4],
-    [w / 2 - 2.4, -d / 2 + 2.4],
-    [-w / 2 + 2.4, d / 2 - 2.4],
-    [w / 2 - 2.4, d / 2 - 2.4],
-  ].forEach(([mx, mz]) => {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, pcbH + 0.08, 14), steelMat);
-    ring.position.set(mx, pcbY + pcbH / 2, mz);
-    g.add(ring);
-    const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, pcbH + 0.14, 12), darkMat);
-    hole.position.set(mx, pcbY + pcbH / 2, mz);
-    g.add(hole);
-  });
-
-  const modW = 25.5;
-  const modD = 18.0;
-  const modX = -w / 2 + modW / 2 + 0.8;
-  addBox(g, modW, 0.9, modD, 0x111317, modX, pcbY + pcbH + 0.45, 0, { roughness: 0.65 });
-  addBox(g, 5.2, 0.12, modD - 3.0, 0xca8a04, -w / 2 + 3.8, pcbY + pcbH + 0.92, 0, {
-    metalness: 0.85,
-    roughness: 0.3,
-  });
-  addBox(g, 17.5, 2.4, modD - 1.0, 0xd4d4d8, modX + 3.2, pcbY + pcbH + 2.0, 0, {
-    metalness: 0.86,
-    roughness: 0.24,
-  });
-
-  addBox(g, 5.0, 0.9, 5.0, 0x181a1f, 9.5, pcbY + pcbH + 0.45, -2.5, { roughness: 0.4 });
-  addBox(g, 6.2, 1.4, 3.6, 0x181a1f, 5.5, pcbY + pcbH + 0.7, 4.2, { roughness: 0.45 });
-  addBox(g, 3.5, 1.5, 2.2, 0xf59e0b, 1.8, pcbY + pcbH + 0.75, 4.2, { roughness: 0.35 });
-  addBox(g, 1.5, 0.6, 0.9, 0xef4444, 15.0, pcbY + pcbH + 0.3, 4.8, {
-    emissive: 0xef4444,
-    emissiveIntensity: 0.55,
-  });
-  addBox(g, 1.5, 0.6, 0.9, 0x3b82f6, 15.0, pcbY + pcbH + 0.3, -4.8, {
-    emissive: 0x3b82f6,
-    emissiveIntensity: 0.35,
-  });
-
-  addBox(g, 6.2, 2.6, 7.6, 0xd8dee6, w / 2 - 1.8, pcbY + pcbH + 1.3, 0, {
-    metalness: 0.88,
-    roughness: 0.2,
-  });
-  addBox(g, 0.6, 1.5, 6.0, 0x090b0f, w / 2 + 1.1, pcbY + pcbH + 1.3, 0);
-
-  [-6.4, 6.4].forEach((bz) => {
-    addBox(g, 4.0, 1.5, 3.6, 0xd4d4d8, w / 2 - 5.2, pcbY + pcbH + 0.75, bz, { metalness: 0.75 });
-    addBox(g, 1.8, 2.1, 1.8, 0x181a1f, w / 2 - 5.2, pcbY + pcbH + 1.05, bz);
-  });
-
-  const rowHalfZ = (9 * pitch) / 2;
-  const pinStartX = -w / 2 + 7.9;
-  const totalPinH = pinLen + 2.8 + lift;
-  const pinCenterY = 8.75 - totalPinH * 0.5;
-  const pinGeo = new THREE.BoxGeometry(0.64, totalPinH, 0.64);
-  const tipGeo = new THREE.ConeGeometry(0.42, 0.55, 4);
-  const shroudGeo = new THREE.BoxGeometry(15 * pitch, 2.5, 2.54);
-
-  [-rowHalfZ, rowHalfZ].forEach((rz, sideIdx) => {
-    const shroud = new THREE.Mesh(shroudGeo, plasticMat);
-    shroud.position.set(pinStartX + 7 * pitch, pcbY - 1.25, rz);
-    g.add(shroud);
-
-    const pinDefs = sideIdx === 0 ? ESP32_TOP_PINS : ESP32_BOT_PINS;
-    const prefix = sideIdx === 0 ? 'pin_t_' : 'pin_b_';
-
-    for (let i = 0; i < 15; i++) {
-      const def = pinDefs[i];
-      const pMat = getMat(def.color);
-      const px = pinStartX + i * pitch;
-      const pin = new THREE.Mesh(pinGeo, pMat);
-      pin.position.set(px, pinCenterY, rz);
-      g.add(pin);
-
-      const tip = new THREE.Mesh(tipGeo, pMat);
-      tip.rotation.y = Math.PI / 4;
-      tip.position.set(px, pcbY + pcbH + 0.9, rz);
-      g.add(tip);
-
-      addPort(`${prefix}${i}`, `Pin ${def.label}`, def.color, [px, pcbY + pcbH + 0.85, rz], [0, 1, 0], {
-        kind: 'dupont',
-        noIdleSphere: true,
-        hitRadius: 1.05,
-        pinMeta: {
-          name: def.label,
-          signal: def.signal,
-          gpio: def.gpio ?? null,
-          voltage: def.voltage,
-          breadboardOffset: [i - 7, sideIdx === 0 ? -4.5 : 4.5],
-        },
-      });
-    }
-  });
-
-  addPort('micro_usb', 'Micro-USB Power/Serial', 0x60a5fa, [w / 2 + 1.4, pcbY + pcbH + 1.3, 0], [1, 0, 0], {
-    kind: 'microusb',
-    pinMeta: { signal: 'USB_POWER_DATA', voltage: 5.0 },
-  });
+export function build({ dims, group, addPort }) {
+  buildEsp32FamilyBoard({ cfg: ESP32_DEVKITV1_CFG, dims, group, addPort });
 }

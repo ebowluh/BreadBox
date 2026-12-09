@@ -2,14 +2,17 @@ export const BREADBOARD_TYPES = new Set(['breadboard400', 'breadboard830', 'brea
 export const MAX_BB_LIFT = 22.0;
 export const PITCH = 2.54;
 
-const PICO_FOOTPRINT_PINS = (() => {
+function makeDualRowPins(countPerSide, dzHalf) {
   const arr = [];
-  for (let i = 0; i < 20; i++) {
-    arr.push({ portId: `pin_t_${i}`, dx: i - 9.5, dz: -3.5 });
-    arr.push({ portId: `pin_b_${i}`, dx: i - 9.5, dz: 3.5 });
+  const xHalf = (countPerSide - 1) * 0.5;
+  for (let i = 0; i < countPerSide; i++) {
+    arr.push({ portId: `pin_t_${i}`, dx: i - xHalf, dz: -dzHalf });
+    arr.push({ portId: `pin_b_${i}`, dx: i - xHalf, dz: dzHalf });
   }
   return arr;
-})();
+}
+
+const PICO_FOOTPRINT_PINS = makeDualRowPins(20, 3.5);
 
 export const PLUG_RULES = {
   led: { mode: 'two_hole', minMm: 2.0, maxMm: 22.0, pinYOffset: 4.0, portIds: ['anode', 'cathode'], label: '5mm LED' },
@@ -35,14 +38,50 @@ export const PLUG_RULES = {
     label: 'ESP32 DevKitV1',
     allowRotSteps: [0, 2],
     requiresTrenchStraddle: true,
-    pins: (() => {
-      const arr = [];
-      for (let i = 0; i < 15; i++) {
-        arr.push({ portId: `pin_t_${i}`, dx: i - 7, dz: -4.5 });
-        arr.push({ portId: `pin_b_${i}`, dx: i - 7, dz: 4.5 });
-      }
-      return arr;
-    })(),
+    pins: makeDualRowPins(15, 4.5),
+  },
+
+  esp32_wroom32: {
+    mode: 'footprint',
+    pinYOffset: 3.7,
+    label: 'ESP32-DevKitC WROOM-32',
+    allowRotSteps: [0, 2],
+    requiresTrenchStraddle: true,
+    pinOffsetX: -54.4 / 2 + 5.8 + 9 * PITCH,
+    pins: makeDualRowPins(19, 4.5),
+  },
+
+  esp32_s3: {
+    mode: 'footprint',
+    pinYOffset: 3.7,
+    label: 'ESP32-S3-DevKitC-1',
+    allowRotSteps: [0, 2],
+    requiresTrenchStraddle: true,
+    halfStepX: true,
+    pinOffsetX: -69.0 / 2 + 8.6 + 10.5 * PITCH,
+    pins: makeDualRowPins(22, 4.5),
+  },
+
+  esp32_c6: {
+    mode: 'footprint',
+    pinYOffset: 3.7,
+    label: 'ESP32-C6-DevKitC-1',
+    allowRotSteps: [0, 2],
+    requiresTrenchStraddle: true,
+    halfStepX: true,
+    pinOffsetX: -19.2 + 7.5 * PITCH,
+    pins: makeDualRowPins(16, 4.5),
+  },
+
+  esp32_c3_supermini: {
+    mode: 'footprint',
+    pinYOffset: 3.7,
+    label: 'ESP32-C3 SuperMini',
+    allowRotSteps: [0, 2],
+    requiresTrenchStraddle: true,
+    halfStepX: true,
+    straddleHalfStepZ: true,
+    pins: makeDualRowPins(8, 3.0),
   },
 
   pico: {

@@ -24,14 +24,21 @@ _server.bat + SETUP.bat + _setup.ps1).
     (including BREADBOX_ATLAS.txt), ALWAYS output the complete, drop-in full
     file contents—never partial diffs, line snippets, or // ... rest of file
     placeholders.
-4.  SEND LARGE UPDATES IN EVEN BATCHES. When outputting multiple full files or a
+4.  WRAP EVERY FILE IN ITS OWN FENCED CODE BLOCK. Whenever delivering code or
+    text files, ALWAYS place each file's complete contents inside its own
+    separate, properly closed triple-backtick fenced code block with the
+    language tag (javascript, css, html, python, text, etc.) right beneath its
+    file path header so every file renders cleanly as an expandable/collapsible
+    copyable script body—never paste raw un-fenced file contents or fragmented
+    chunks.
+5.  SEND LARGE UPDATES IN EVEN BATCHES. When outputting multiple full files or a
     large amount of code, split the files into balanced batches so nothing is
     truncated:
       - Small/Medium updates: 2–3 files per batch depending on file size.
       - Larger updates: 3, 4, or more balanced batches as needed.
       - Label each batch clearly (e.g., Batch 1 of 4), list which files are in
         each batch, and pause after each batch for the user to say next.
-5.  KEEP THIS ATLAS CURRENT. Whenever you add, rename, delete, or significantly
+6.  KEEP THIS ATLAS CURRENT. Whenever you add, rename, delete, or significantly
     rewire files, interfaces, UI systems, or protocols, ALWAYS include a full
     updated BREADBOX_ATLAS.txt in the final batch so the handoff guide stays
     accurate for future AIs.
@@ -384,7 +391,8 @@ Hard Visual & Layout Bans:
   - Shared Cached Part Assets (userData.shared):
       - PBR textures/materials generated in src/parts/materials/pbrTextures.js,
         src/parts/textures/pi4Textures.js, src/parts/textures/pi5Textures.js,
-        and src/parts/textures/picoTextures.js are cached once per part type
+        src/parts/textures/picoTextures.js, and
+        src/parts/textures/esp32Textures.js are cached once per part type
         and flagged with `userData.shared = true`.
       - `disposeObject()` in src/parts/helpers.js MUST skip geometries,
         materials, and texture maps (`map`, `bumpMap`, `normalMap`,
@@ -493,9 +501,11 @@ from src/controllers/breadboardController.js):
   - Breadboard types (PITCH = 2.54 mm): breadboard400, breadboard830,
     breadboard170.
   - Two-hole adjustable span parts: led, resistor, capacitor, ceramic_cap.
-  - Fixed-footprint parts: buzzer, esp32 (trench straddle), pico (trench
-    straddle), picow (trench straddle), nrf24, tactswitch, oled, transistor,
-    potentiometer.
+  - Fixed-footprint parts: buzzer, esp32 (trench straddle), esp32_wroom32
+    (38-pin trench straddle), esp32_s3 (44-pin trench straddle), esp32_c6
+    (32-pin trench straddle), esp32_c3_supermini (16-pin 0.6" half-step trench
+    straddle via straddleHalfStepZ), pico (trench straddle), picow (trench
+    straddle), nrf24, tactswitch, oled, transistor, potentiometer.
 
 6.  SAVE JSON SCHEMA (VERSION 9 — src/core/persistence.js)
 
@@ -573,7 +583,7 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
     src/parts/pinColors.js, src/controllers/caseSettingsPanel.js,
     src/controllers/partsController.js, src/controllers/pinnedBar.js
   - Modify an existing part's mesh, pins, or textures: -> src/parts/<part>.js (+
-    src/parts/textures/<tex>.js if textured)
+    src/parts/esp32Shared.js / src/parts/textures/<tex>.js if shared/textured)
   - Add/edit part helper buttons in Properties inspector: ->
     src/views/workbenchInspector.js, src/controllers/partsInspector.js,
     src/controllers/partHelpers.js
@@ -1020,8 +1030,9 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
   - breadboardPlugRules.js: BREADBOARD_TYPES, MAX_BB_LIFT, PITCH (2.54 mm),
     PLUG_RULES, isBreadboardPart(), isBreadboardPluggable(), rotateGridOffset().
   - breadboardPlacement.js: Hole occupancy, raycast hole picking, footprint
-    validation (incl. trench straddling), two-hole/footprint seating, pinLift
-    sync, syncPluggedPartsForBreadboard(), unplugPartFromBreadboard().
+    validation (incl. trench straddling and straddleHalfStepZ for 0.6" DIP/
+    SuperMini boards), two-hole/footprint seating, pinLift sync,
+    syncPluggedPartsForBreadboard(), unplugPartFromBreadboard().
   - breadboardController.js: Breadboard plug/wire interaction modes, live ring
     previews, DuPont 1–6 color bar, and re-exports plug rules/helpers.
   - directPlugSnap.js: Direct no-wire snapping (USB dongles/ALFA -> USB ports,
@@ -1086,10 +1097,18 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
         Dialog DA9091 PMIC w/ 4-phase inductors + swapped right-edge USB 2.0/
         USB 3.0/RJ45 layout, PCIe 2.0 FFC + dual 22-pin CAM/DISP FPCs, JST-SH
         Fan/UART/RTC headers, power button, relocated PoE+ header, and 2x
-        Active Cooler mounting holes), heatsink.js (PWM fan block), esp32.js
-        (30-pin DevKitV1), pico.js & picow.js via picoShared.js (castellated
-        notched FR-4 PCBs, hollow Micro-USB, RP2040 [45-deg diamond on Pico,
-        axis-aligned on Pico W] + W25Q16 + RT6154 + BOOTSEL + 40-pin header +
+        Active Cooler mounting holes), heatsink.js (PWM fan block),
+        esp32Shared.js (shared PBR ESP32 dev-board builder with drilled FR-4 PCB,
+        WROOM RF shield + gold meander antenna, CP2102N QFN, AMS1117 LDO,
+        hollow Micro-USB / dual USB-C, WS2812 RGB, ceramic chip antenna, tactile
+        switches, solder fillets & silver/colored 2.54mm headers), esp32.js
+        (revamped 30-pin DevKitV1 HW-463), esp32Wroom32.js (38-pin
+        ESP32-DevKitC-32E WROOM-32), esp32S3.js (44-pin ESP32-S3-DevKitC-1 w/
+        dual USB-C + WS2812 RGB), esp32C6.js (32-pin ESP32-C6-DevKitC-1 Wi-Fi 6/
+        802.15.4 w/ dual USB-C + WS2812 RGB), esp32C3SuperMini.js (16-pin
+        22.5×18mm ESP32-C3 SuperMini w/ USB-C + ceramic chip antenna), pico.js &
+        picow.js via picoShared.js (castellated notched FR-4 PCBs, hollow
+        Micro-USB, RP2040 + W25Q16 + RT6154 + BOOTSEL + 40-pin header +
         CYW43439 shield/Proant antenna on Pico W vs berry logo/edge DEBUG pads
         on Pico).
       - Displays: cyd.js (2.8" ESP32 touchscreen + JST4 ports), lcd5.js (5"
@@ -1121,6 +1140,11 @@ Default bindings (user-remappable in Settings -> Shortcuts & Keybinds):
 
   - batteryTextures.js: Procedural CanvasTextures + bump maps for solar panel,
     Qi backplate, grip bumps, and rubber USB flap.
+  - esp32Textures.js: Cached PBR PCB map sets (`map`, `normalMap`,
+    `roughnessMap`, `metalnessMap` with alpha-punched mounting holes, copper
+    pours, routed traces, gold pads & top/underside silkscreen) and transparent
+    shield/LDO decal textures for the ESP32 family (`esp32`, `esp32_wroom32`,
+    `esp32_s3`, `esp32_c6`, `esp32_c3_supermini`).
   - keyboardTextures.js: Rii K06 keycap legends, touchpad, and bump map.
   - lcd5Textures.js: Kali Linux desktop screen + detailed LCD5 rear PCB.
   - pi4Textures.js: Cached 2048×1350 top & bottom Pi 4B PCB PBR map sets
