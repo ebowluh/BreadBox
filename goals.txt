@@ -1,0 +1,253 @@
+================================================================================
+BREADBOX — DEVELOPMENT GOALS, OPTIMIZATIONS & ROADMAP (goals.txt)
+================================================================================
+
+Purpose:
+  Living checklist of improvements for BreadBox across cross-OS compatibility,
+  performance/loading, user-friendliness, intuitive UX, and codebase cleanup.
+
+
+--------------------------------------------------------------------------------
+1. CROSS-OS COMPATIBILITY (WINDOWS / MACOS / LINUX / WEB)
+--------------------------------------------------------------------------------
+[ ] Fix case-sensitive ES module import mismatches (breaks Linux/macOS/GH Pages):
+      - Example: `src/controllers/homeController.js` imports `./homeCrossBg.js`,
+        while the file on disk is `src/controllers/homeCrossBG.js`.
+      - Audit all JS/CSS/asset imports against exact filename casing.
+[ ] Add first-class macOS & Linux launchers and setup scripts:
+      - Provide `setup.sh` and `launch.sh` (or `breadbox.sh`) alongside Windows
+        `SETUP.bat`, `_server.bat`, and `_setup.ps1`.
+      - Detect `python3` / `python` (>= 3.8), check port availability, and open
+        the browser via `xdg-open` (Linux) or `open` (macOS) / `webbrowser`.
+[ ] Fix non-Windows self-updater & restart flow in `server.py`:
+      - `_schedule_windows_rename_and_restart()` and `.lnk` shortcut updates
+        are Windows-only (`os.name == "nt"`, `cmd.exe`, `powershell`).
+      - Add a clean POSIX update/restart path (or atomic staging swap without
+        Windows-only process termination) so in-app updates work on macOS/Linux.
+[ ] Support cross-platform keyboard shortcuts & labels:
+      - Show `Cmd` instead of `Ctrl` on macOS in tooltips, Shortcuts guide, and
+        Settings keybind capture, and accept `metaKey || ctrlKey` consistently.
+[x] Fix stale launcher reference in offline notification (`src/main.js`):
+      - Replaced stale `LAUNCH.bat` wording in `src/main.js`, `projectsModal.js`,
+        `settingsView.js`, and `homeView.js` (also corrected offline vendor note).
+[ ] Optional static / serverless fallback mode:
+      - Allow running cleanly on GitHub Pages or static hosts (gracefully
+        disabling `/api/update` and `/api/appdata` warnings, optionally using
+        File System Access API or IndexedDB only when user opts in).
+
+
+--------------------------------------------------------------------------------
+2. LAG PREVENTION, LOADING LOGIC & PERFORMANCE
+--------------------------------------------------------------------------------
+[x] On-demand rendering instead of continuous 60+ FPS loops when idle:
+      - `src/main.js` now renders Workbench frames on-demand via
+        `appState.renderDirty` (plus active orbit damping, gizmo dragging, fly
+        nav, scene/fan animations, and active X-ray/sim visuals), and pauses
+        when `document.hidden` is true.
+      - `homeCrossBG.js` caps DPR at 1.25, batches idle crosses into 5
+        opacity buckets (~95% fewer canvas draw calls), skips `offsetParent === null`
+        hidden zones, and pauses on `document.hidden`. `homeShowcase3D.js` skips
+        offscreen renders and trims outline shader cost.
+[x] Avoid unnecessary Desk / WebGL work at boot:
+      - `sceneSetup.js` and `homeShowcase3D.js` now lazy-create `deskGroup`
+        (walnut wood + ESD mat textures) only when `envMode === 'desk'` is used.
+      - Standard shadow quality uses 1024×1024 shadow maps instead of 2048×2048.
+[x] Smarter thumbnail generation (`src/core/partThumbnails.js`):
+      - Removed the 1.8s post-boot background thumbnail pre-warm from `main.js`;
+        thumbnails now generate on-demand when Parts Storage opens, prioritize
+        visible/tray/favorite items via `prioritizePartThumbnails()`, yield via
+        `requestAnimationFrame` (and back off when in Workbench or dragging),
+        and render at 256×180.
+      - Optional disk thumbnail cache in `server.py` remains open for future work.
+[x] Cache & speed up heavy procedural PBR textures:
+      - `heightCanvasToNormalTexture()` in `pbrTextures.js` downsamples height
+        maps >768px and removes inner per-pixel closure/`Math.hypot` overhead.
+      - `batteryTextures.js`, `keyboardTextures.js`, and `lcd5Textures.js` now
+        cache textures in module scope with `userData.shared = true`.
+      - `PartInstance.js` uses `PART_CATALOG_BY_TYPE` Map for O(1) lookup.
+[ ] Eliminate full-scene `updateMatrixWorld(true)` spam & full-rebuild Undo lag:
+      - `scene.updateMatrixWorld(true)` is still called across controllers, and
+        `history.js` still snapshots/rebuilds full state on Undo/Redo.
+[x] Staggered non-blocking project loading & deferred session snapshots:
+      - Added `loadProjectPayloadAsync()` in `persistence.js` (and chunked
+        `homeShowcase3D.js` part spawning) with ~9ms frame slices so loading
+        builds or `home.json` doesn't freeze the UI.
+      - `scheduleSessionSave()` now defers `buildSessionSnapshot()` until the
+        debounce timer fires (and skips `visibilitychange` flush when clean).
+[ ] Geometry/material pooling & instancing for repeated small parts:
+      - Repeated parts (standoffs, resistors, LEDs, breadboard pins/wires,
+        duallock pads) should share cached `BufferGeometry` and `Material`
+        instances where parameters match to cut draw calls and VRAM.
+
+
+--------------------------------------------------------------------------------
+3. USER FRIENDLINESS & ONBOARDING
+--------------------------------------------------------------------------------
+[x] First-time guided interactive tour / quick-start checklist:
+      - Added `#wbEmptyQuickStart` empty-workbench welcome card with 1-click
+        Pick Enclosure, Browse Parts, and Load Example Build (`home.json`),
+        plus a Load Example Build button in the Saved Projects modal.
+[ ] Clearer error & launch experience:
+      - If `server.py` port (default `8123`) is already in use, auto-increment
+        to the next open port (or prompt cleanly) instead of crashing with
+        `Address already in use`.
+      - Add a clean system-tray / terminal status message with clickable URL and
+        one-step shutdown instructions.
+[ ] Better feedback when actions are disabled or gated:
+      - Add explicit hover/disabled tooltips explaining *why* a button is locked
+        (e.g., "Select a part first", "Requires an enclosure", "Switch to
+        Workbench to wire").
+[ ] Safer destructive actions & recovery:
+      - Keep clear undoability or auto-snapshot before "Excavate" / "Delete Case"
+        / "Load Project" so users never lose unsaved work accidentally.
+      - Surface a gentle prompt when closing/reloading with unsaved changes
+        (only when server persistence hasn't flushed yet).
+[x] Better search & filtering in Parts Storage + Outliner:
+      - Added hardware search aliases (`rpi`, `batt`, `tft`, `wifi`, `btn`, etc.)
+        + multi-token matching and a one-click Reset Search & Filters empty-state
+        card in `shopController.js` (Outliner enhancements still open).
+
+
+--------------------------------------------------------------------------------
+4. MORE INTUITIVE DESIGN & UI/UX POLISH
+--------------------------------------------------------------------------------
+[x] Make navigation & topbar discoverability obvious:
+      - Added `pinTopbar` setting (default on) + 1-click `#btnPinTopbar` toggle
+        on `#topbar`, `#shortcutsModalOverlay` (`?` key & subbar button), and
+        clean 44px `#viewStage` offset when pinned.
+[x] Streamline the Workbench workflow & reduce cockpit clutter:
+      - Replaced unlabeled icon strips with labeled viewport mode tabs
+        (`Move`, `Rotate`, `Cut`, `Measure`), top-right camera strip (`Focus`,
+        `Fly`, `X/Y/Z/Iso`), and bottom-left labeled toggles (`Power`, `X-Ray`,
+        `Snap`, `Space`, `? Help`).
+      - Auto-collapsed `#wbPinnedOptionsBar` when empty (moved `Clear Build`
+        to `#workbenchSubbar`) and hid duplicate `Projects`/`Import` buttons
+        in `#topbar` while in Workbench.
+      - Rebuilt Right Dock with Outliner filter tabs (`All | Parts | Cables`)
+        and labeled tabs-within-tabs (`Selected -> Transform | Options & Ports`,
+        `Scene -> Environment | Lighting | Camera`, `Check & BOM -> Fit & Circuit |
+        Power Sim | Export BOM`), plus compact 3-column X/Y/Z input grids.
+[ ] Remaining 3D viewport guides:
+      - Add visual snap/alignment guides (ghost bounding-box outline, standoff
+        hole alignment lines, lid-clearance warning highlight directly in 3D).
+[x] Pre-wiring port compatibility & voltage safety hints on hover:
+      - `viewportInteraction.js` now displays pin signal/voltage roles on idle
+        port hover and warns before clicking (`⚠ 5V into 3.3V hazard`,
+        `⚠ Direct Power → GND short risk`) during cable picking.
+[ ] More intuitive cable & breadboard wiring UX (remaining):
+      - Auto-route smart waypoints around enclosures/parts with a quick
+        "Auto-Tidy Cable" button instead of manual waypoint dragging only.
+      - Add click-and-drag wire preview in breadboard mode with live row/rail
+        highlighting.
+[x] Viewport quick HUD pill bar (`#vpQuickHud`):
+      - Added clickable Tool / Snap / Space / `?` HUD pills in the bottom-left
+        of `#viewport-wrap` synced with all workbench modes.
+[ ] Viewport helpers & camera ergonomics (remaining):
+      - Add an interactive clickable ViewCube / Axis Gizmo (Top / Front / Side
+        / Iso snap views) in addition to the axis triad.
+[ ] Consistent responsive layout for smaller screens / laptops:
+      - Ensure Workbench docks, Pinned Options Bar, and Settings panels collapse
+        or resize gracefully on 1280x720 / 1366x768 laptop displays without
+        clipping controls.
+
+
+--------------------------------------------------------------------------------
+5. SUGGESTED ADDITIONS (HIGH-VALUE NEW FEATURES)
+--------------------------------------------------------------------------------
+[ ] Starter Templates / Example Builds Gallery:
+      - Ship 3–5 curated starter builds (e.g., "Pi 5 Handheld Cyberdeck",
+        "ESP32-S3 Sensor Breadboard", "Pico Portable Synth") accessible right
+        from Home & Projects modal.
+[ ] Custom Part Creator / JSON Part Importer:
+      - Expand `custom.js` into a simple UI wizard (dimensions, mounting holes,
+        color/material, pin headers/ports) so users can add real-world boards
+        not yet in the catalog without editing source code.
+[ ] Manufacturing & Export Suite (continuing Atlas roadmap):
+      - Export case panels/cutouts to 2D SVG/DXF (for laser cutting acrylic)
+        and 3D STL/OBJ (for 3D printing enclosures & brackets).
+      - Export clean Wiring Diagram / Pinout Sheet (PNG/PDF/Markdown) alongside
+        the CSV/TXT BOM.
+[ ] Undo/Redo History Drawer & Named Snapshots:
+      - Small history list showing recent actions ("Moved Pi 5", "Added Cable")
+        and quick project snapshots before big edits.
+[ ] Automated Test & Lint Suite (no runtime overhead):
+      - Add lightweight checks (e.g., Node/Python script) that validate:
+        1. Exact case-sensitive import paths across all files.
+        2. Every catalog part builds & disposes cleanly with zero leaked objects.
+        3. Save/load round-trip integrity & electrical sim sanity checks.
+
+
+--------------------------------------------------------------------------------
+6. SUGGESTED CHANGES (ARCHITECTURE & WORKFLOW IMPROVEMENTS)
+--------------------------------------------------------------------------------
+[ ] Decouple global non-module view scripts from `index.html`:
+      - `src/views/*.js` are currently loaded as classic `<script>` tags mutating
+        DOM synchronously before `src/main.js`. Converting them to ES modules
+        (with explicit `mountXView()` exports) makes dependencies clear, allows
+        lazy-loading view HTML/CSS on first visit, and improves startup speed.
+[ ] Split oversized "god" controller files for maintainability:
+      - `src/views/workbenchInspector.js` (~42 KB), `src/controllers/settingsController.js`
+        (~38 KB), `src/controllers/partsInspector.js` (~36 KB), `src/controllers/uiPanels.js`
+        (~35 KB), and `src/controllers/viewportInteraction.js` (~33 KB) do too
+        many unrelated jobs. Split into focused sub-modules (e.g. `themeSettings.js`,
+        `keybindSettings.js`, `updateSettings.js`).
+[ ] Move `BREADBOX_ATLAS.txt` rules & developer docs into structured docs:
+      - Keep `BREADBOX_ATLAS.txt` accurate, or split human docs (`README.md`,
+        `CONTRIBUTING.md`) from AI handoff notes so contributors on GitHub can
+        get started in 30 seconds.
+[ ] Complete or hide "(Coming Soon)" placeholders in Settings:
+      - Settings currently lists 4 Home Background Styles as "(Coming Soon)"
+        alongside Cross Field. Either implement a lightweight second option
+        (e.g., Blueprint Dots) or group unfinished options cleanly under a single
+        "More styles planned" note so the UI feels finished.
+[ ] Replace `server.py` polling/restart fragility with clean health/version API:
+      - Expose a clean `/api/health` + `/api/capabilities` endpoint so the
+        frontend knows immediately whether disk persistence, git updates, or
+        static-only mode is active.
+
+
+--------------------------------------------------------------------------------
+7. SUGGESTED REMOVALS / CLEANUP
+--------------------------------------------------------------------------------
+[ ] Remove duplicate `server_config.json` in project root:
+      - Both `./server_config.json` and `./breadbox_data/server_config.json`
+        exist; keep only `./breadbox_data/server_config.json` (with one-time
+        migration if legacy root file exists) so config never drifts.
+[ ] Remove Windows desktop-specific artifacts from Git tracking:
+      - `desktop.ini` and `BreadBox.lnk` contain machine/path-specific Windows
+        metadata; untrack them and add them to `.gitignore` (generate `.lnk`
+        during `SETUP.bat` / `_setup.ps1` instead).
+[ ] Clean up unused/redundant CSS barrel `style.css` (or load via one entry):
+      - `index.html` loads all 6 `styles/*.css` files directly while root
+        `style.css` also exists as an `@import` barrel. Remove the redundant one
+        so styles aren't maintained or loaded in two mental models.
+[ ] Audit & remove dead fallback code (`localStorage` / legacy `LAUNCH.bat` refs):
+      - Remove stale references to `LAUNCH.bat` and any leftover legacy
+        selectors (e.g., `.landing-brand-row` fallback if unused, legacy
+        `--pastel-sky` aliases once migrated) to keep the codebase lean.
+[ ] Clean up committed personal/temp save & session state before public release:
+      - Add `breadbox_data/session.json`, `breadbox_data/settings.json`, and
+        `saves/_autosave.json` to `.gitignore` (ship clean defaults or
+        auto-create on first run) so repo pulls never overwrite user state or
+        leak local machine paths/names.
+
+
+--------------------------------------------------------------------------------
+8. SUGGESTED PRIORITY ORDER
+--------------------------------------------------------------------------------
+  Phase 1 (Quick Wins & Stability):
+    1. Fix `homeCrossBG.js` / case-sensitive imports + `LAUNCH.bat` toast text.
+    2. Demand-driven workbench rendering (stop idle 60fps GPU burn).
+    3. Untrack `desktop.ini`, `BreadBox.lnk`, personal `session.json` / `_autosave.json`.
+    4. Add `setup.sh` / `launch.sh` for macOS & Linux + auto-port fallback.
+
+  Phase 2 (Loading & Lag Elimination):
+    5. Lazy/prioritized thumbnail generation + optional disk thumbnail cache.
+    6. Lazy-build Desk walnut textures + cache/share procedural PBR maps + geometries.
+    7. Scope `updateMatrixWorld` updates & incremental Undo/Redo optimization.
+
+  Phase 3 (Intuitive UX & User-Friendliness):
+    8. Topbar pin option + Quick-Start sample build + clickable ViewCube.
+    9. Collapsible Essentials/Advanced Inspector + live cable compatibility hints.
+   10. Custom Part Builder UI + SVG/DXF/STL manufacturing exports.
+================================================================================

@@ -42,6 +42,7 @@ export function initSettingsController() {
 
   const skipIntroChk = document.getElementById('setSkipIntro');
   const reducedMotionChk = document.getElementById('setReducedMotion');
+  const pinTopbarChk = document.getElementById('setPinTopbar');
   const themeGrid = document.getElementById('setThemeGrid');
   const accentRow = document.getElementById('setAccentRow');
   const customAccentInput = document.getElementById('setCustomAccentHex');
@@ -387,6 +388,7 @@ export function initSettingsController() {
     const s = getSettings();
     if (skipIntroChk) skipIntroChk.checked = s.skipIntro;
     if (reducedMotionChk) reducedMotionChk.checked = s.reducedMotion;
+    if (pinTopbarChk) pinTopbarChk.checked = Boolean(s.pinTopbar);
     if (bgTypeSelect) bgTypeSelect.value = s.backgroundType;
     if (bgMotionSelect) bgMotionSelect.value = s.backgroundMotion;
     if (bgIntensityRange) bgIntensityRange.value = String(s.backgroundIntensity);
@@ -525,6 +527,11 @@ export function initSettingsController() {
 
   reducedMotionChk?.addEventListener('change', (e) => {
     applyPatch({ reducedMotion: e.target.checked }, { background: true, immediate: true });
+  });
+
+  pinTopbarChk?.addEventListener('change', (e) => {
+    applyPatch({ pinTopbar: e.target.checked }, { immediate: true });
+    actions.syncTopbarPinState?.();
   });
 
   customAccentInput?.addEventListener('input', (e) => {
@@ -953,6 +960,7 @@ export function initSettingsController() {
     actions.applyHomeShowcaseSettings?.();
     actions.refreshHomeBackgroundSettings?.();
     actions.syncAutosaveInterval?.();
+    actions.syncTopbarPinState?.();
     flashSavedBadge('Defaults restored');
     actions.showNotification?.({
       id: 'settings-reset',

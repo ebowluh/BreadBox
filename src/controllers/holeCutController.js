@@ -144,6 +144,7 @@ export function initHoleCutController() {
         );
       }
     }
+    actions.syncViewportHud?.();
   }
 
   function getLocalUVFromWorld(mesh, meta, worldPt) {

@@ -9,6 +9,27 @@ const LOCK_CLOSED_SVG = `<svg viewBox="0 0 16 16" width="11" height="11" fill="n
 export function initPartsOutliner() {
   const { placedParts, transformControls, actions } = appState;
   const outlinerSearchInput = document.getElementById('outlinerSearchInput');
+  const outlinerHardwareWrap = document.getElementById('outlinerHardwareWrap');
+  const outlinerCablesWrap = document.getElementById('outlinerCablesWrap');
+
+  let outlinerFilterMode = 'parts';
+  function setOutlinerFilter(mode) {
+    outlinerFilterMode = mode === 'cables' ? 'cables' : 'parts';
+    document.querySelectorAll('[data-outliner-filter]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.outlinerFilter === outlinerFilterMode);
+    });
+    if (outlinerSearchInput) {
+      outlinerSearchInput.placeholder =
+        outlinerFilterMode === 'cables' ? 'Search cables...' : 'Search parts...';
+    }
+    outlinerHardwareWrap?.classList.toggle('hidden', outlinerFilterMode === 'cables');
+    outlinerCablesWrap?.classList.toggle('hidden', outlinerFilterMode === 'parts');
+  }
+
+  document.querySelectorAll('[data-outliner-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => setOutlinerFilter(btn.dataset.outlinerFilter));
+  });
+  setOutlinerFilter('parts');
 
   function applyPartVisibility(part) {
     part.visualGroup.visible = !part.isHidden;
@@ -150,6 +171,8 @@ export function initPartsOutliner() {
   function renderPartsList() {
     const list = document.getElementById('scenePartsList');
     document.getElementById('partCount').textContent = placedParts.length;
+    const partsTabCount = document.getElementById('outlinerPartsTabCount');
+    if (partsTabCount) partsTabCount.textContent = placedParts.length;
     list.innerHTML = '';
 
     renderCaseOutlinerItem();
@@ -241,5 +264,6 @@ export function initPartsOutliner() {
 
   Object.assign(actions, {
     renderPartsList,
+    setOutlinerFilter,
   });
 }

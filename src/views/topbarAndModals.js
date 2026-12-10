@@ -80,6 +80,19 @@
             <button id="btnHomeTopProjects" class="tool-btn" type="button" title="Browse Saved Projects in ./saves/">Projects</button>
             <button id="btnHomeTopImport" class="tool-btn" type="button" title="Import .json cyberdeck project">Import .json</button>
           </div>
+          <button
+            id="btnPinTopbar"
+            class="tool-btn tool-btn-icon topbar-pin-btn"
+            type="button"
+            title="Pin / Auto-Hide Top Bar"
+            aria-label="Pin or Auto-Hide Top Bar"
+            aria-pressed="true"
+          >
+            <svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 2.2h4l-.8 3.2 1.8 1.8v1.1H4V7.2l1.8-1.8z" />
+              <path d="M7 8.3v4" />
+            </svg>
+          </button>
         </div>
       </div>
     `;
@@ -122,6 +135,7 @@
           <div class="projects-modal-bar">
             <div class="projects-bar-left">
               <button id="btnModalNewBuild" class="btn btn-sage">New Blank Build</button>
+              <button id="btnModalLoadExample" class="btn btn-peach" title="Open an editable copy of the home.json cyberdeck example">Load Example Build</button>
               <button id="btnModalContinueAutosave" class="btn btn-sand hidden">Resume Auto-Save</button>
               <button id="btnModalImportJson" class="btn">Import .json</button>
             </div>
@@ -135,6 +149,23 @@
             <div id="homeSavesGrid" class="saves-grid">
               <div class="empty-msg">Loading saved projects...</div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="shortcutsModalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
+        <div class="modal-card shortcuts-modal-card">
+          <div class="modal-header">
+            <div>
+              <h2 id="shortcutsModalTitle">Shortcuts &amp; Quick Controls</h2>
+              <p class="modal-sub">Live mouse, camera, and keyboard shortcuts (customizable in Settings).</p>
+            </div>
+            <button id="btnCloseShortcutsModal" class="port-popup-close" type="button" title="Close (Esc)">×</button>
+          </div>
+          <div id="shortcutsModalBody" class="shortcuts-modal-body"></div>
+          <div class="shortcuts-modal-footer">
+            <button id="btnShortcutsOpenSettings" class="btn" type="button">Customize Keybinds in Settings</button>
+            <button id="btnShortcutsDone" class="btn btn-sage" type="button">Got It</button>
           </div>
         </div>
       </div>

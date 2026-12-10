@@ -63,7 +63,7 @@ export function initProjectsModal() {
         btnConnectFolder?.classList.remove('hidden');
       } else {
         savesStorageDesc.textContent =
-          'Browser local storage (launch via LAUNCH.bat or connect a folder for ./saves/ files)';
+          'Browser local storage (launch via _server.bat or connect a folder for ./saves/ files)';
         btnConnectFolder?.classList.toggle('hidden', !saveManager.canUseFolderPicker());
       }
     }
@@ -121,7 +121,9 @@ export function initProjectsModal() {
       card.querySelector('[data-act="open"]').addEventListener('click', async () => {
         try {
           const data = await saveManager.loadSave(item.filename);
-          actions.loadProjectPayload(data, item.filename);
+          await (actions.loadProjectPayloadAsync
+            ? actions.loadProjectPayloadAsync(data, item.filename)
+            : actions.loadProjectPayload(data, item.filename));
           closeProjectsModal();
           actions.setAppView('workbench');
         } catch (err) {
@@ -227,16 +229,48 @@ export function initProjectsModal() {
     }
   });
 
+  async function loadExampleCyberdeck() {
+    try {
+      const res = await fetch('./home.json', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const copy = {
+        ...data,
+        projectName: data.projectName || 'Evergreen58 Example Cyberdeck',
+      };
+      await (actions.loadProjectPayloadAsync
+        ? actions.loadProjectPayloadAsync(copy, null)
+        : actions.loadProjectPayload(copy, null));
+      appState.projectFilename = null;
+      closeProjectsModal();
+      actions.setAppView('workbench');
+      requestAnimationFrame(() => actions.focusCameraOnSelection?.());
+      actions.showNotification?.({
+        id: 'example-loaded',
+        tone: 'sage',
+        title: 'Example Cyberdeck Loaded',
+        message: 'Explore parts, click ports to inspect wiring, or toggle Power Sim on the left rail.',
+        duration: 4500,
+      });
+    } catch (err) {
+      notifyError('Example Load Failed', err);
+    }
+  }
+
   btnModalNewBuild?.addEventListener('click', () => {
     actions.resetToNewBuild(null, '');
     closeProjectsModal();
     actions.setAppView('workbench');
   });
 
+  document.getElementById('btnModalLoadExample')?.addEventListener('click', loadExampleCyberdeck);
+
   btnModalContinueAutosave?.addEventListener('click', async () => {
     try {
       const data = await saveManager.loadSave(AUTOSAVE_FILENAME);
-      actions.loadProjectPayload(data, AUTOSAVE_FILENAME);
+      await (actions.loadProjectPayloadAsync
+        ? actions.loadProjectPayloadAsync(data, AUTOSAVE_FILENAME)
+        : actions.loadProjectPayload(data, AUTOSAVE_FILENAME));
       closeProjectsModal();
       actions.setAppView('workbench');
     } catch (err) {
@@ -266,5 +300,6 @@ export function initProjectsModal() {
     refreshHomeSaves,
     openProjectsModal,
     closeProjectsModal,
+    loadExampleCyberdeck,
   });
 }

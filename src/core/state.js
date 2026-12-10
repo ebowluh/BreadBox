@@ -38,7 +38,9 @@ export const appState = {
   selectedParts: [],
 
   cablesDirty: false,
+  renderDirty: true,
   draggingWaypointMesh: null,
+  rightSplitRatio: 0.5,
 
   // Live DC Circuit & Fiber-Optic X-Ray Flow Simulation
   simPowerEnabled: true,

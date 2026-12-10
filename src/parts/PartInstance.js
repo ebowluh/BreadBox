@@ -9,9 +9,12 @@ import { isCasePartType, getCaseTypeFromPartType } from './casePart.js';
 
 export { PART_CATALOG };
 
+const PART_CATALOG_BY_TYPE = new Map(PART_CATALOG.map((p) => [p.type, p]));
+const DEFAULT_PART_DEF = PART_CATALOG[PART_CATALOG.length - 1];
+
 export class PartInstance {
   constructor({ id, type, name, mountTarget = 'base', dims }) {
-    const def = PART_CATALOG.find((p) => p.type === type) || PART_CATALOG[PART_CATALOG.length - 1];
+    const def = PART_CATALOG_BY_TYPE.get(type) || DEFAULT_PART_DEF;
     this.id = id;
     this.type = type;
     this.isCasePart = isCasePartType(type);

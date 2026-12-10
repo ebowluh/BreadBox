@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 import { roundRectPath } from '../helpers.js';
 
+let cachedSolarTop = null;
+let cachedBackWireless = null;
+let cachedOrangeGrip = null;
+let cachedUsbFlap = null;
+
 export function createSolarTopTextures() {
+  if (cachedSolarTop) return cachedSolarTop;
   const W = 1024;
   const H = 512;
 
@@ -92,14 +98,18 @@ export function createSolarTopTextures() {
   const colorTex = new THREE.CanvasTexture(colorCanvas);
   colorTex.colorSpace = THREE.SRGBColorSpace;
   colorTex.anisotropy = 4;
+  colorTex.userData.shared = true;
 
   const bumpTex = new THREE.CanvasTexture(bumpCanvas);
   bumpTex.anisotropy = 4;
+  bumpTex.userData.shared = true;
 
-  return { colorTex, bumpTex };
+  cachedSolarTop = { colorTex, bumpTex };
+  return cachedSolarTop;
 }
 
 export function createBackWirelessTextures() {
+  if (cachedBackWireless) return cachedBackWireless;
   const W = 1024;
   const H = 512;
 
@@ -210,14 +220,18 @@ export function createBackWirelessTextures() {
   const colorTex = new THREE.CanvasTexture(colorCanvas);
   colorTex.colorSpace = THREE.SRGBColorSpace;
   colorTex.anisotropy = 4;
+  colorTex.userData.shared = true;
 
   const bumpTex = new THREE.CanvasTexture(bumpCanvas);
   bumpTex.anisotropy = 4;
+  bumpTex.userData.shared = true;
 
-  return { colorTex, bumpTex };
+  cachedBackWireless = { colorTex, bumpTex };
+  return cachedBackWireless;
 }
 
 export function createOrangeGripBumpTexture() {
+  if (cachedOrangeGrip) return cachedOrangeGrip;
   const W = 256;
   const H = 64;
   const canvas = document.createElement('canvas');
@@ -237,10 +251,13 @@ export function createOrangeGripBumpTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  tex.userData.shared = true;
+  cachedOrangeGrip = tex;
   return tex;
 }
 
 export function createUsbFlapTextures() {
+  if (cachedUsbFlap) return cachedUsbFlap;
   const W = 512;
   const H = 160;
 
@@ -278,6 +295,9 @@ export function createUsbFlapTextures() {
 
   const colorTex = new THREE.CanvasTexture(colorCanvas);
   colorTex.colorSpace = THREE.SRGBColorSpace;
+  colorTex.userData.shared = true;
   const bumpTex = new THREE.CanvasTexture(bumpCanvas);
-  return { colorTex, bumpTex };
+  bumpTex.userData.shared = true;
+  cachedUsbFlap = { colorTex, bumpTex };
+  return cachedUsbFlap;
 }

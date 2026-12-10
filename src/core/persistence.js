@@ -51,7 +51,7 @@ export function buildProjectPayload(overrideName = null) {
   };
 }
 
-export function loadProjectPayload(data, filename = null) {
+function prepareProjectLoad(data, filename = null) {
   const { actions, cableManager, placedParts, partsById } = appState;
 
   const loadedName =
@@ -104,7 +104,11 @@ export function loadProjectPayload(data, filename = null) {
     });
   }
 
-  otherPartsData.forEach((pData) => actions.createPartInstance(pData.type, pData));
+  return otherPartsData;
+}
+
+function finalizeProjectLoad(data) {
+  const { actions, cableManager, placedParts } = appState;
 
   if (Array.isArray(data.cables)) {
     data.cables.forEach((cData) => cableManager.addCable(cData));
@@ -138,6 +142,36 @@ export function loadProjectPayload(data, filename = null) {
   actions.updateStatusBar?.();
   actions.syncTopbarContext?.();
   appState.cablesDirty = true;
+  appState.renderDirty = true;
+}
+
+let activeAsyncLoadSeq = 0;
+
+export function loadProjectPayload(data, filename = null) {
+  activeAsyncLoadSeq += 1;
+  const otherPartsData = prepareProjectLoad(data, filename);
+  otherPartsData.forEach((pData) => appState.actions.createPartInstance(pData.type, pData));
+  finalizeProjectLoad(data);
+}
+
+export async function loadProjectPayloadAsync(data, filename = null) {
+  const seq = ++activeAsyncLoadSeq;
+  const otherPartsData = prepareProjectLoad(data, filename);
+  let sliceStart = performance.now();
+
+  for (let i = 0; i < otherPartsData.length; i++) {
+    if (seq !== activeAsyncLoadSeq) return false;
+    const pData = otherPartsData[i];
+    appState.actions.createPartInstance(pData.type, pData);
+    if (i < otherPartsData.length - 1 && performance.now() - sliceStart > 9) {
+      await new Promise((r) => requestAnimationFrame(r));
+      sliceStart = performance.now();
+    }
+  }
+
+  if (seq !== activeAsyncLoadSeq) return false;
+  finalizeProjectLoad(data);
+  return true;
 }
 
 export function resetToNewBuild(caseType = null, projectName = '') {
@@ -228,24 +262,34 @@ export function excavateBuild() {
 export function initPersistence() {
   const statusEl = document.getElementById('autosaveStatus');
   let autosaveTimer = null;
+  let sessionSaveTimer = 0;
+  let sessionDirty = false;
   let isRestoringSession = false;
 
   function setStatus(text, isSaved = false) {
     if (!statusEl) return;
     statusEl.textContent = text;
     statusEl.style.color = isSaved ? 'var(--pastel-sage)' : 'var(--muted)';
+    const dotEl = document.getElementById('autosaveDot');
+    if (dotEl) {
+      dotEl.classList.toggle('is-saved', Boolean(isSaved));
+      dotEl.classList.toggle('is-dirty', !isSaved && String(text).toLowerCase().includes('unsaved'));
+    }
   }
 
   function buildSessionSnapshot() {
     const { camera, orbitControls, transformControls, cableManager } = appState;
     const leftDock = document.getElementById('left-dock');
-    const rightDock = document.getElementById('right-dock');
-    const outlinerPane = document.getElementById('rightOutlinerPane');
+    const bottomDock = document.getElementById('vpBottomDock');
+    const outlinerSlot = document.getElementById('rightOutlinerSlot');
+    const inspectorSlot = document.getElementById('rightInspectorSlot');
     const homeViewEl = document.getElementById('view-home');
     const showcaseFrame = document.getElementById('homeShowcaseFrame');
     const gizmoSpaceSel = document.getElementById('gizmoSpaceSelect');
     const gizmoSnapSel = document.getElementById('gizmoSnapSelect');
     const measureUnitSel = document.getElementById('measureUnitSelect');
+    const outlinerCollapsed = Boolean(outlinerSlot?.classList.contains('is-collapsed'));
+    const inspectorCollapsed = Boolean(inspectorSlot?.classList.contains('is-collapsed'));
 
     return {
       version: 1,
@@ -266,10 +310,14 @@ export function initPersistence() {
       },
       ui: {
         leftCollapsed: Boolean(leftDock?.classList.contains('collapsed')),
-        rightCollapsed: Boolean(rightDock?.classList.contains('collapsed')),
+        bottomCollapsed: Boolean(bottomDock?.classList.contains('is-collapsed')),
+        rightCollapsed: outlinerCollapsed && inspectorCollapsed,
+        outlinerCollapsed,
+        inspectorCollapsed,
+        rightSplitRatio: typeof appState.rightSplitRatio === 'number' ? appState.rightSplitRatio : 0.5,
         activeLeftTab: appState.activeLeftTab || 'left-tab-tray',
         activeRightTab: appState.activeRightTab || 'inspector-selection',
-        outlinerHeight: outlinerPane?.style.height || '',
+        outlinerHeight: '',
         activeWireColor: appState.activeWireColor || 'dupont_red',
         gizmoMode: transformControls?.getMode?.() || 'translate',
         gizmoSpace: gizmoSpaceSel?.value || 'local',
@@ -289,11 +337,21 @@ export function initPersistence() {
   function scheduleSessionSave(delayMs = 260) {
     if (isRestoringSession) return;
     if (!getSettings().restoreSession) return;
-    const snap = buildSessionSnapshot();
-    scheduleAppDataWrite('session', snap, delayMs);
+    sessionDirty = true;
+    clearTimeout(sessionSaveTimer);
+    sessionSaveTimer = setTimeout(() => {
+      sessionSaveTimer = 0;
+      if (isRestoringSession || !getSettings().restoreSession || !sessionDirty) return;
+      sessionDirty = false;
+      const snap = buildSessionSnapshot();
+      writeAppDataImmediate('session', snap);
+    }, Math.max(0, delayMs));
   }
 
   async function saveSessionNow() {
+    clearTimeout(sessionSaveTimer);
+    sessionSaveTimer = 0;
+    sessionDirty = false;
     const snap = buildSessionSnapshot();
     return await writeAppDataImmediate('session', snap);
   }
@@ -333,29 +391,17 @@ export function initPersistence() {
 
       if (settings.restoreUiState && session.ui) {
         const ui = session.ui;
-        const leftDock = document.getElementById('left-dock');
-        const rightDock = document.getElementById('right-dock');
-        const btnExpandLeft = document.getElementById('btnExpandLeft');
-        const btnExpandRight = document.getElementById('btnExpandRight');
-        const outlinerPane = document.getElementById('rightOutlinerPane');
-
-        if (leftDock && btnExpandLeft) {
-          leftDock.classList.toggle('collapsed', Boolean(ui.leftCollapsed));
-          btnExpandLeft.classList.toggle('hidden', !ui.leftCollapsed);
+        if (typeof ui.rightSplitRatio === 'number' && ui.rightSplitRatio >= 0.2 && ui.rightSplitRatio <= 0.8) {
+          appState.rightSplitRatio = ui.rightSplitRatio;
         }
-        if (rightDock && btnExpandRight) {
-          rightDock.classList.toggle('collapsed', Boolean(ui.rightCollapsed));
-          btnExpandRight.classList.toggle('hidden', !ui.rightCollapsed);
-        }
-        if (outlinerPane && ui.outlinerHeight) {
-          outlinerPane.style.height = ui.outlinerHeight;
-        }
+        const outCollapsed = ui.outlinerCollapsed !== undefined ? Boolean(ui.outlinerCollapsed) : Boolean(ui.rightCollapsed);
+        const inspCollapsed = ui.inspectorCollapsed !== undefined ? Boolean(ui.inspectorCollapsed) : Boolean(ui.rightCollapsed);
+        actions.setOutlinerOpen?.(!outCollapsed, { skipSave: true });
+        actions.setInspectorOpen?.(!inspCollapsed, { skipSave: true });
+        actions.setLeftOpen?.(!ui.leftCollapsed, { skipSave: true });
+        actions.setBottomControlsOpen?.(!ui.bottomCollapsed, { skipSave: true });
         if (ui.activeLeftTab) {
-          actions.switchLeftTab?.(ui.activeLeftTab);
-          if (ui.leftCollapsed && leftDock && btnExpandLeft) {
-            leftDock.classList.add('collapsed');
-            btnExpandLeft.classList.remove('hidden');
-          }
+          actions.switchLeftTab?.(ui.activeLeftTab, { openDrawer: !ui.leftCollapsed, skipSave: true });
         }
         if (ui.activeWireColor) actions.setActiveWireColor?.(ui.activeWireColor);
         if (ui.gizmoMode) actions.setGizmoMode?.(ui.gizmoMode);
@@ -400,7 +446,7 @@ export function initPersistence() {
       }
 
       if (settings.restoreUiState && session.ui?.activeRightTab) {
-        actions.switchRightTab?.(session.ui.activeRightTab);
+        actions.switchRightTab?.(session.ui.activeRightTab, { openDrawer: false, skipSave: true });
       }
 
       const validViews = new Set(['home', 'shop', 'workbench', 'settings']);
@@ -545,7 +591,7 @@ export function initPersistence() {
     if (!file) return;
     try {
       const data = JSON.parse(await file.text());
-      loadProjectPayload(data, file.name);
+      await loadProjectPayloadAsync(data, file.name);
       appState.actions.setAppView('workbench');
       scheduleAutosave();
       recordHistory();
@@ -563,7 +609,10 @@ export function initPersistence() {
 
   const flushOnExit = () => {
     flushPendingAppDataBeacon(() => {
-      if (!isRestoringSession && getSettings().restoreSession) {
+      if (sessionDirty && !isRestoringSession && getSettings().restoreSession) {
+        clearTimeout(sessionSaveTimer);
+        sessionSaveTimer = 0;
+        sessionDirty = false;
         scheduleAppDataWrite('session', buildSessionSnapshot(), 0);
       }
     });
@@ -586,6 +635,7 @@ export function initPersistence() {
     saveCurrentProjectToFolder,
     exportJsonDownload,
     loadProjectPayload,
+    loadProjectPayloadAsync,
     resetToNewBuild,
     excavateBuild,
   });

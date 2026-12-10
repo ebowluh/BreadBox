@@ -314,10 +314,12 @@ export class CableManager {
         if (!wp.mesh) return;
         wp.mesh.visible = isSel;
         const isActiveWp = isSel && idx === clampedIdx;
-        wp.mesh.material.color.setHex(isActiveWp ? 0xdfa88e : 0xd8c48a);
-        wp.mesh.material.emissive.setHex(isActiveWp ? 0xdfa88e : 0xd8c48a);
-        wp.mesh.material.emissiveIntensity = isActiveWp ? 0.45 : 0.2;
-        wp.mesh.scale.setScalar(isActiveWp ? 1.15 : 0.85);
+        wp.mesh.material.color.setHex(0x050506);
+        wp.mesh.material.emissive.setHex(0x000000);
+        wp.mesh.material.emissiveIntensity = 0;
+        wp.mesh.material.transparent = false;
+        wp.mesh.material.opacity = 1.0;
+        wp.mesh.scale.setScalar(isActiveWp ? 1.25 : 1.0);
         wp.mesh.children.forEach((ch) => {
           if (ch.userData.isWaypointCollar) ch.visible = isActiveWp;
         });

@@ -322,7 +322,6 @@ export function initPartHelpers() {
     for (let i = 0; i < placedParts.length; i++) {
       const part = placedParts[i];
       if (part.type !== 'pi5_cooler' || part.isHidden) continue;
-      anyActive = true;
 
       part._fanEvalTimer = (part._fanEvalTimer ?? 0) - dt;
       if (part._fanEvalTimer <= 0 || appState.cablesDirty || part._fanStateDirty) {
@@ -349,11 +348,14 @@ export function initPartHelpers() {
       }
       part._fanSpinVel = vel;
 
-      if (vel > 0.001) {
-        part.dims._fanAngle = ((part.dims._fanAngle || 0) + vel * dt) % (Math.PI * 2);
-        const impeller = part.visualGroup?.userData?.coolerImpeller;
-        if (impeller) {
-          impeller.rotation.y = part.dims._fanAngle;
+      if (vel > 0.001 || Math.abs(vel - targetVel) > 0.001) {
+        anyActive = true;
+        if (vel > 0.001) {
+          part.dims._fanAngle = ((part.dims._fanAngle || 0) + vel * dt) % (Math.PI * 2);
+          const impeller = part.visualGroup?.userData?.coolerImpeller;
+          if (impeller) {
+            impeller.rotation.y = part.dims._fanAngle;
+          }
         }
       }
     }

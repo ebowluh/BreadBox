@@ -29,10 +29,8 @@ export function initHomeCrossBg() {
 
   const UI_ZONE_SPECS = [
     { selector: '#homeBootStage', pad: 8, fade: 42, fixed: true },
-    { selector: '.landing-brand-wordmark', pad: 6, fade: 46, fixed: false },
-    { selector: '.landing-logo-frame', pad: 6, fade: 42, fixed: false },
-    { selector: '.landing-brand-version', pad: 6, fade: 46, fixed: false },
-    { selector: '.landing-headline', pad: 6, fade: 46, fixed: false },
+    { selector: '.landing-title-wrap', pad: 6, fade: 46, fixed: false },
+    { selector: '.landing-tagline', pad: 6, fade: 40, fixed: false },
     { selector: '.landing-subtitle', pad: 6, fade: 44, fixed: false },
     { selector: '.landing-cta-row', pad: 6, fade: 40, fixed: false },
     { selector: '.landing-meta-line', pad: 6, fade: 38, fixed: false },
@@ -70,6 +68,7 @@ export function initHomeCrossBg() {
   }
 
   function isViewVisible() {
+    if (document.hidden) return false;
     return viewHome.classList.contains('active') || viewHome.classList.contains('is-swiping');
   }
 
@@ -83,7 +82,7 @@ export function initHomeCrossBg() {
     const h = viewHome.clientHeight;
     if (w <= 0 || h <= 0) return;
 
-    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 1.25);
     if (w === viewWidth && h === viewHeight && nextDpr === dpr) return;
 
     viewWidth = w;
@@ -111,6 +110,7 @@ export function initHomeCrossBg() {
     for (const spec of UI_ZONE_SPECS) {
       const nodes = viewHome.querySelectorAll(spec.selector);
       for (const el of nodes) {
+        if (!spec.fixed && el.offsetParent === null) continue;
         const style = getComputedStyle(el);
         if (
           style.display === 'none' ||
@@ -218,6 +218,11 @@ export function initHomeCrossBg() {
     const repelRadiusSq = REPEL_RADIUS * REPEL_RADIUS;
     const pointerActive = pointer.active && animate;
 
+    // Batch non-heated crosses into 5 opacity buckets (cuts ~95% of 2D canvas stroke() draw calls)
+    const BUCKET_COUNT = 5;
+    const buckets = Array.from({ length: BUCKET_COUNT }, () => []);
+    const heated = [];
+
     for (let row = rowStart; row <= rowEnd; row++) {
       const baseScreenY = GRID_STEP * 0.5 + row * GRID_STEP - scrollY;
 
@@ -304,29 +309,59 @@ export function initHomeCrossBg() {
 
         const uiSmooth = computeUiVisibility(x, y, activeZones);
         const vis = MIN_UI_VISIBILITY + (1 - MIN_UI_VISIBILITY) * uiSmooth;
-
         const waveLight = 1 + waveHeight * 0.42;
-        const uiTone = 0.8 + 0.2 * uiSmooth;
-        const idleR = (128 + waveHeight * 34) * uiTone;
-        const idleG = (123 + waveHeight * 33) * uiTone;
-        const idleB = (115 + waveHeight * 30) * uiTone;
-
-        const r = Math.round(idleR + (accentRgb[0] - idleR) * heat);
-        const g = Math.round(idleG + (accentRgb[1] - idleG) * heat);
-        const b = Math.round(idleB + (accentRgb[2] - idleB) * heat);
-
-        const alpha = Math.min(0.85, (BASE_ALPHA * waveLight + heat * 0.5) * vis * intensity);
         const arm = CROSS_HALF * (1 + waveHeight * 0.04 + heat * 0.16);
 
-        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(4)})`;
-        ctx.lineWidth = 1.15 + heat * 0.4;
-        ctx.beginPath();
+        if (heat > 0.015) {
+          const uiTone = 0.8 + 0.2 * uiSmooth;
+          const idleR = (128 + waveHeight * 34) * uiTone;
+          const idleG = (123 + waveHeight * 33) * uiTone;
+          const idleB = (115 + waveHeight * 30) * uiTone;
+
+          const r = Math.round(idleR + (accentRgb[0] - idleR) * heat);
+          const g = Math.round(idleG + (accentRgb[1] - idleG) * heat);
+          const b = Math.round(idleB + (accentRgb[2] - idleB) * heat);
+          const alpha = Math.min(0.85, (BASE_ALPHA * waveLight + heat * 0.5) * vis * intensity);
+          heated.push(x, y, arm, r, g, b, alpha, 1.15 + heat * 0.4);
+        } else {
+          const alpha = Math.min(0.85, BASE_ALPHA * waveLight * vis * intensity);
+          const bIdx = Math.min(BUCKET_COUNT - 1, Math.max(0, Math.floor((alpha / (0.18 * intensity)) * BUCKET_COUNT)));
+          buckets[bIdx].push(x, y, arm);
+        }
+      }
+    }
+
+    ctx.lineWidth = 1.15;
+    for (let bIdx = 0; bIdx < BUCKET_COUNT; bIdx++) {
+      const list = buckets[bIdx];
+      if (list.length === 0) continue;
+      const bucketAlpha = Math.min(0.85, ((bIdx + 0.5) / BUCKET_COUNT) * 0.14 * intensity);
+      ctx.strokeStyle = `rgba(134, 129, 121, ${bucketAlpha.toFixed(3)})`;
+      ctx.beginPath();
+      for (let i = 0; i < list.length; i += 3) {
+        const x = list[i];
+        const y = list[i + 1];
+        const arm = list[i + 2];
         ctx.moveTo(x - arm, y);
         ctx.lineTo(x + arm, y);
         ctx.moveTo(x, y - arm);
         ctx.lineTo(x, y + arm);
-        ctx.stroke();
       }
+      ctx.stroke();
+    }
+
+    for (let i = 0; i < heated.length; i += 8) {
+      const x = heated[i];
+      const y = heated[i + 1];
+      const arm = heated[i + 2];
+      ctx.strokeStyle = `rgba(${heated[i + 3]}, ${heated[i + 4]}, ${heated[i + 5]}, ${heated[i + 6].toFixed(3)})`;
+      ctx.lineWidth = heated[i + 7];
+      ctx.beginPath();
+      ctx.moveTo(x - arm, y);
+      ctx.lineTo(x + arm, y);
+      ctx.moveTo(x, y - arm);
+      ctx.lineTo(x, y + arm);
+      ctx.stroke();
     }
 
     if (cellStates.size > 900) {
@@ -371,7 +406,15 @@ export function initHomeCrossBg() {
   function refreshHomeBackgroundSettings() {
     rectsDirty = true;
     stopLoop();
-    if (isViewVisible()) {
+    document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopLoop();
+    } else if (isViewVisible()) {
+      startLoop();
+    }
+  });
+
+  if (isViewVisible()) {
       resizeCanvas();
       startLoop();
     }
@@ -443,7 +486,15 @@ export function initHomeCrossBg() {
         bootRevealTimerB = setTimeout(markZonesDirty, 1080);
         bootRevealTimerC = setTimeout(markZonesDirty, 1780);
       }
-      if (isViewVisible()) {
+      document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopLoop();
+    } else if (isViewVisible()) {
+      startLoop();
+    }
+  });
+
+  if (isViewVisible()) {
         resizeCanvas();
         startLoop();
       } else {
@@ -455,6 +506,14 @@ export function initHomeCrossBg() {
 
   document.fonts?.ready?.then(() => {
     markZonesDirty();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopLoop();
+    } else if (isViewVisible()) {
+      startLoop();
+    }
   });
 
   if (isViewVisible()) {

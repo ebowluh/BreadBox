@@ -203,6 +203,13 @@ export function initPartsController() {
     if (!appState.selectedPart) return;
     appState.clipboardPartData = appState.selectedPart.serialize();
     appState.pasteCount = 0;
+    actions.showNotification?.({
+      id: 'part-copied',
+      tone: 'neutral',
+      title: 'Part Copied',
+      message: `Copied "${appState.selectedPart.name}" — Press Ctrl+V to paste.`,
+      duration: 2200,
+    });
   }
 
   function pasteCopiedPart() {
@@ -307,6 +314,7 @@ export function initPartsController() {
     }
     actions.renderPartsList();
     actions.updateStatusBar?.();
+    appState.renderDirty = true;
   }
 
   function beginMultiDrag() {
@@ -535,6 +543,7 @@ export function initPartsController() {
     });
     actions.refreshPortVisuals?.();
     actions.syncSceneShadows?.();
+    appState.renderDirty = true;
   }
 
   function setGizmoMode(mode) {
@@ -543,6 +552,7 @@ export function initPartsController() {
     transformControls.setMode(mode);
     document.getElementById('btnRailTranslate')?.classList.toggle('active', mode === 'translate');
     document.getElementById('btnRailRotate')?.classList.toggle('active', mode === 'rotate');
+    actions.syncViewportHud?.();
   }
 
   Object.assign(actions, {

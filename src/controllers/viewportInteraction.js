@@ -47,12 +47,16 @@ export function initViewportInteraction() {
 
     const railPwr = document.getElementById('btnRailPowerSim');
     if (railPwr) railPwr.classList.toggle('btn-active', pwrOn);
+    const lblPwr = document.getElementById('hudPowerSimLabel');
+    if (lblPwr) lblPwr.textContent = pwrOn ? 'Power: ON' : 'Power: OFF';
 
     const railXray = document.getElementById('btnRailXrayFlow');
     if (railXray) {
       railXray.classList.toggle('btn-active', pwrOn && xrayOn);
-      railXray.disabled = !pwrOn;
+      railXray.disabled = false;
     }
+    const lblXray = document.getElementById('hudXrayFlowLabel');
+    if (lblXray) lblXray.textContent = pwrOn && xrayOn ? 'X-Ray: ON' : 'X-Ray: OFF';
 
     const chkPwr = document.getElementById('chkSimPower');
     if (chkPwr) chkPwr.checked = pwrOn;
@@ -73,29 +77,40 @@ export function initViewportInteraction() {
   function setSimPowerEnabled(next) {
     appState.simPowerEnabled = Boolean(next);
     appState.simDirty = true;
+    appState.renderDirty = true;
     cableManager.updateAll(partsById);
     syncSimControlsUi();
     actions.updateSimTelemetryUi?.();
     actions.syncPinnedBar?.();
+    actions.scheduleSessionSave?.();
   }
 
   function setSimXrayEnabled(next) {
-    appState.simXrayEnabled = Boolean(next);
+    const want = Boolean(next);
+    if (want && !appState.simPowerEnabled) {
+      appState.simPowerEnabled = true;
+    }
+    appState.simXrayEnabled = want;
     appState.simDirty = true;
+    appState.renderDirty = true;
     cableManager.updateAll(partsById);
     syncSimControlsUi();
+    actions.updateSimTelemetryUi?.();
     actions.syncPinnedBar?.();
+    actions.scheduleSessionSave?.();
   }
 
   function setSimFlowMode(mode) {
     appState.simFlowMode = mode === 'electron' ? 'electron' : 'conventional';
     appState.simDirty = true;
+    appState.renderDirty = true;
     syncSimControlsUi();
   }
 
   function setSimProtectedMode(next) {
     appState.simProtectedMode = Boolean(next);
     appState.simDirty = true;
+    appState.renderDirty = true;
     syncSimControlsUi();
   }
 
@@ -254,6 +269,59 @@ export function initViewportInteraction() {
     pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  function formatPortRoleTag(portObj) {
+    const meta = portObj?.pinMeta;
+    if (!meta) return '';
+    const sig = String(meta.signal || '').trim();
+    const volt = meta.voltage;
+    if (sig && volt !== undefined && volt !== null && !sig.includes(String(volt))) {
+      return `${sig} (${volt}V)`;
+    }
+    if (sig) return sig;
+    if (volt !== undefined && volt !== null) return `${volt}V`;
+    return '';
+  }
+
+  function classifyWirePin(part, port) {
+    const meta = port?.pinMeta || {};
+    const sig = String(meta.signal || '').toUpperCase();
+    const volt = Number(meta.voltage);
+    const isGnd =
+      sig === 'GND' ||
+      ((part?.type === 'aa2_holder' || part?.type === 'aa4_holder') && port?.id === 'pwr_neg');
+    const is5V = !isGnd && sig !== 'USB_POWER_DATA' && (sig === 'VCC_5V' || volt === 5);
+    const is33V =
+      !isGnd &&
+      (sig === 'VCC_3V3' || volt === 3.3 || Number(meta.maxVoltage) === 3.3 || sig.startsWith('GPIO'));
+    const isPower =
+      !isGnd &&
+      (is5V ||
+        is33V ||
+        sig.startsWith('VCC') ||
+        sig.includes('PWR') ||
+        ((part?.type === 'aa2_holder' || part?.type === 'aa4_holder') && port?.id === 'pwr_pos'));
+    return { isGnd, is5V, is33V, isPower };
+  }
+
+  function getPreWireSafetyWarning(fromPartId, fromPortId, toPartId, toPortId) {
+    const pA = partsById.get(fromPartId);
+    const pB = partsById.get(toPartId);
+    const portA = pA?.ports?.find((p) => p.id === fromPortId);
+    const portB = pB?.ports?.find((p) => p.id === toPortId);
+    if (!portA || !portB) return null;
+
+    const a = classifyWirePin(pA, portA);
+    const b = classifyWirePin(pB, portB);
+
+    if ((a.isPower && b.isGnd) || (b.isPower && a.isGnd)) {
+      return '⚠ Direct Power → GND short risk';
+    }
+    if ((a.is5V && b.is33V) || (b.is5V && a.is33V)) {
+      return '⚠ 5V into 3.3V hazard';
+    }
+    return null;
+  }
+
   function formatCableProbeTooltip(cable) {
     const sim = cable?._sim;
     const baseName = cable?.label || cable?.type?.toUpperCase() || 'Cable';
@@ -391,6 +459,17 @@ export function initViewportInteraction() {
 
   window.addEventListener('pointermove', (e) => {
     if (appState.currentView !== 'workbench') return;
+
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '?' || (e.key === '/' && e.shiftKey))) {
+      e.preventDefault();
+      const shortcutsModal = document.getElementById('shortcutsModalOverlay');
+      if (shortcutsModal && !shortcutsModal.classList.contains('hidden')) {
+        actions.closeShortcutsModal?.();
+      } else {
+        actions.openShortcutsModal?.();
+      }
+      return;
+    }
     if (flyNav.handlePointerMove(e)) return;
 
     updatePointerFromEvent(e);
@@ -398,20 +477,24 @@ export function initViewportInteraction() {
 
     if (actions.handleHolePointerMove(e, raycaster)) {
       pinHoverRing.visible = false;
+      appState.renderDirty = true;
       return;
     }
 
     if (actions.handleMeasurePointerMove?.(raycaster)) {
       pinHoverRing.visible = false;
       portTooltip.classList.add('hidden');
+      appState.renderDirty = true;
       return;
     }
 
+    const wasRingVisible = pinHoverRing.visible;
     const portHits = !appState.bbPlugDraft ? raycaster.intersectObjects(getAllPortMeshes(), false) : [];
     if (portHits.length > 0) {
       const hitMesh = portHits[0].object;
       const { partId, portId, portLabel, portKind, noIdleSphere } = hitMesh.userData;
       const rect = container.getBoundingClientRect();
+      if (noIdleSphere || wasRingVisible) appState.renderDirty = true;
 
       if (noIdleSphere) {
         const partObj = partsById.get(partId);
@@ -419,16 +502,29 @@ export function initViewportInteraction() {
         if (t) {
           pinHoverRing.position.copy(t.pos).addScaledVector(t.dir, 0.2);
           pinHoverRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), t.dir);
-          pinHoverRing.material.color.setHex(
-            appState.pendingCableDraft && !isPortCompatible(portKind, appState.pendingCableDraft.toKind)
-              ? 0xef4444
-              : 0x38bdf8
-          );
+          let ringHex = 0x38bdf8;
+          if (appState.pendingCableDraft) {
+            if (!isPortCompatible(portKind, appState.pendingCableDraft.toKind)) {
+              ringHex = 0xef4444;
+            } else if (
+              getPreWireSafetyWarning(
+                appState.pendingCableDraft.fromPartId,
+                appState.pendingCableDraft.fromPortId,
+                partId,
+                portId
+              )
+            ) {
+              ringHex = 0xf59e0b;
+            }
+          }
+          pinHoverRing.material.color.setHex(ringHex);
           pinHoverRing.visible = true;
         }
       } else {
         pinHoverRing.visible = false;
       }
+
+      portTooltip.classList.remove('is-warn', 'is-err');
 
       if (appState.pendingPlugDraft) {
         const isSelf = appState.pendingPlugDraft.partId === partId;
@@ -441,6 +537,7 @@ export function initViewportInteraction() {
           : compat
             ? `Plug Directly Into ${portLabel} (${gotName} — No Wire)`
             : `Incompatible (needs ${needNames}, port is ${gotName})`;
+        if (!isSelf && !compat) portTooltip.classList.add('is-err');
         renderer.domElement.style.cursor = compat ? 'pointer' : 'not-allowed';
       } else if (appState.pendingCableDraft) {
         const isSource =
@@ -449,16 +546,32 @@ export function initViewportInteraction() {
         const compat = !isSource && isPortCompatible(portKind, appState.pendingCableDraft.toKind);
         const needName = CONNECTOR_LABELS[appState.pendingCableDraft.toKind] || 'Connector';
         const gotName = CONNECTOR_LABELS[portKind] || 'Port';
+        const wireWarn =
+          compat &&
+          getPreWireSafetyWarning(
+            appState.pendingCableDraft.fromPartId,
+            appState.pendingCableDraft.fromPortId,
+            partId,
+            portId
+          );
         portTooltip.textContent = isSource
           ? 'Source Port (Click another port or empty space)'
           : compat
-            ? `Connect ${needName} → ${portLabel}`
+            ? wireWarn
+              ? `${wireWarn} · ${portLabel}`
+              : `Connect ${needName} → ${portLabel}`
             : `Incompatible (needs ${needName}, port is ${gotName})`;
+        if (wireWarn) portTooltip.classList.add('is-warn');
+        else if (!isSource && !compat) portTooltip.classList.add('is-err');
         renderer.domElement.style.cursor = compat ? 'pointer' : 'not-allowed';
       } else {
         const partObj = partsById.get(partId);
+        const portMetaObj = partObj?.ports?.find((p) => p.id === portId);
+        const roleTag = formatPortRoleTag(portMetaObj);
+        const roleSuffix =
+          roleTag && !portLabel.toUpperCase().includes(roleTag.toUpperCase()) ? ` · ${roleTag}` : '';
         const pSim = appState.simPowerEnabled && partObj?._sim?.powered ? ` · ${partObj._sim.voltage.toFixed(2)}V` : '';
-        portTooltip.textContent = `${portLabel}${pSim} (Click to plug / add cable)`;
+        portTooltip.textContent = `${portLabel}${roleSuffix}${pSim} (Click to plug / wire)`;
         renderer.domElement.style.cursor = 'pointer';
       }
 
@@ -468,9 +581,15 @@ export function initViewportInteraction() {
       return;
     }
 
+    portTooltip.classList.remove('is-warn', 'is-err');
+
+    if (wasRingVisible) appState.renderDirty = true;
     pinHoverRing.visible = false;
 
-    if (actions.handleBreadboardPointerMove?.(e, raycaster)) return;
+    if (actions.handleBreadboardPointerMove?.(e, raycaster)) {
+      appState.renderDirty = true;
+      return;
+    }
 
     // Live Hover Multimeter Probe for Cables & Powered Components
     if (
@@ -560,6 +679,17 @@ export function initViewportInteraction() {
 
   renderer.domElement.addEventListener('pointerup', (e) => {
     if (appState.currentView !== 'workbench') return;
+
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '?' || (e.key === '/' && e.shiftKey))) {
+      e.preventDefault();
+      const shortcutsModal = document.getElementById('shortcutsModalOverlay');
+      if (shortcutsModal && !shortcutsModal.classList.contains('hidden')) {
+        actions.closeShortcutsModal?.();
+      } else {
+        actions.openShortcutsModal?.();
+      }
+      return;
+    }
 
     if (e.button === 2) {
       const distR = Math.hypot(e.clientX - rightDownPos.x, e.clientY - rightDownPos.y);
@@ -790,8 +920,11 @@ export function initViewportInteraction() {
 
     if (k === 'escape') {
       actions.hideContextMenu?.();
+      const shortcutsModal = document.getElementById('shortcutsModalOverlay');
       const caseModal = document.getElementById('caseModalOverlay');
-      if (caseModal && !caseModal.classList.contains('hidden')) {
+      if (shortcutsModal && !shortcutsModal.classList.contains('hidden')) {
+        actions.closeShortcutsModal?.();
+      } else if (caseModal && !caseModal.classList.contains('hidden')) {
         actions.closeCaseModal();
       } else if (appState.bbPlugDraft) {
         actions.cancelBreadboardPlugMode({ restore: true });
@@ -819,6 +952,17 @@ export function initViewportInteraction() {
     }
 
     if (appState.currentView !== 'workbench') return;
+
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === '?' || (e.key === '/' && e.shiftKey))) {
+      e.preventDefault();
+      const shortcutsModal = document.getElementById('shortcutsModalOverlay');
+      if (shortcutsModal && !shortcutsModal.classList.contains('hidden')) {
+        actions.closeShortcutsModal?.();
+      } else {
+        actions.openShortcutsModal?.();
+      }
+      return;
+    }
 
     if (flyNav.handleKeyDown(k, e)) return;
 

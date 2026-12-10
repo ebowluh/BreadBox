@@ -161,12 +161,17 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
     tabs with 13px monochrome SVG icons, center #homeWelcomePill ("Welcome,
     <device_user> to BreadBox · by ebowluh", fetched from GET /api/system-user
     with "Builder" fallback), and right #homeRightTools (Projects + Import
-    .json). The only per-view change in #topbar is .brand-title-clip (containing
+    .json), plus #btnPinTopbar to pin or auto-hide the navigation header. The
+    only per-view change in #topbar is .brand-title-clip (containing
     .brand h1.brand-title "BreadBox" styled with Agbalumo + Batangas and the
     titleConveyorRight animated gradient), which collapses via #topbar.is-home
     on Home and smoothly reveals next to the icon on Parts Storage, Workbench,
-    and Settings. #topbar auto-hides like the Windows 11 taskbar (tucked to a
-    2px top-edge sliver by default, completely hidden during .is-boot-intro)
+    and Settings. #topbar supports two modes via settings.pinTopbar (default
+    true, toggled via #btnPinTopbar or Settings -> Pin Top Navigation Bar):
+    when pinned (body.is-topbar-pinned), #topbar remains docked (except during
+    .is-boot-intro) and #viewStage adds padding-top: 44px; when unpinned,
+    #topbar auto-hides like the Windows 11 taskbar (tucked to a 2px top-edge
+    sliver by default, completely hidden during .is-boot-intro)
     and smoothly slides down over the viewport (0.42s transform / 0.34s opacity
     via #topbar.is-topbar-open + body.is-topbar-open) when triggered: on Home,
     moving near the top edge (<= 26px while no mouse button is held); on Parts
@@ -260,34 +265,74 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
     FAQ (992px centered) with evenly aligned columns and smooth <details>
     accordions.
   - Parts Storage (#view-shop): CAD-aligned browser featuring a 44px
-    .storage-subbar (search, quick filters All/In Tray/Breadboard/Mountable/
-    USB / Power, and sort selector), left Storage Bins sidebar (including a
-    dedicated Favorites bin right below All), center grouped category sections
-    (.shop-group-section + 5-col .shop-grid with staggered card filter/category
-    animations, thumbnail corner badges for mountable/plug-in type & IN TRAY/
-    NOT IN TRAY status, star Favorite button, 2-line description, 2 spec chips,
-    Add to Tray/In Tray ✓, and Place Now), and a split right dock with
-    Component Inspector (including Favorite star toggle) above a quantity-free
-    reusable Parts Tray (no starter kits in Storage or Workbench). Favorites
-    persist on disk in ./breadbox_data/preferences.json.
-  - Workbench (#view-workbench): Features a 44px fixed #workbenchSubbar at top
-    (Undo/Redo auto-disabled & dimmed when stacks are empty, #projectTitleInput
-    with pre-save naming prompt + 8digits-YYYY-MM-DD-HH-MM-SS auto-ID fallback,
-    #btnOpenCaseModal / #activeCaseNameBadge on the left; .autosave-badge +
-    Projects/Save/Export/Import on the right), left/right collapsible docks
-    (#left-dock featuring Tray and Favorites tabs so starred parts can be
-    clicked or dragged directly into 3D without tray staging), and a
-    .wb-center-col between them housing the 34px #wbPinnedOptionsBar
-    customizable quick toolbar directly above #viewport-wrap. #wbPinnedOptionsBar
-    is empty by default (persisted in ./breadbox_data/preferences.json, max 8
-    pinned items, with Excavate on the right separated by a dynamic divider
-    when 1+ items are pinned); users can pin/unpin curated general controls
-    from the Inspector (Transform: Rename, Rot 0°, Drop Floor, Center X/Z,
-    Duplicate, Delete; Enclosure: Open/Close Lid, Shell Shading, Liner,
+    .storage-subbar (search and sort selector, with legacy quick filter bar
+    removed), left Storage Bins sidebar (including dedicated Tray and Favorites
+    bins right below All), center grouped category sections (.shop-group-section
+    + 5-col .shop-grid with staggered card filter/category animations, thumbnail
+    corner badges for mountable/plug-in type & IN TRAY/NOT IN TRAY status, star
+    Favorite button, 2-line description, 2 spec chips, Add to Tray/In Tray ✓,
+    and Place Now), and a split right dock with Component Inspector (including
+    Favorite star toggle) above a quantity-free reusable Parts Tray (no starter
+    kits in Storage or Workbench), friendly hardware search aliases
+    (`SEARCH_ALIASES` + multi-token matching in shopController.js), and a
+    one-click Reset Search & Bin empty-state card (#btnResetShopFilters).
+    Favorites persist on disk in ./breadbox_data/preferences.json.
+  - Workbench (#view-workbench): Features a single clean 44px #workbenchSubbar
+    at top (Undo/Redo auto-disabled & dimmed when stacks are empty, widened
+    192px #projectTitleInput with "Untitled Cyberdeck..." placeholder, pre-save
+    naming prompt + 8digits-YYYY-MM-DD-HH-MM-SS auto-ID fallback on left;
+    #autosaveBadge with compact #autosaveDot (.is-saved / .is-dirty) +
+    #autosaveStatus, Projects/Save/Export/Import + Clear Build (#btnExcavateBuild)
+    + #btnWorkbenchShortcuts `?` button on the right; #topbar hides duplicate
+    Projects/Import buttons via #topbar.is-workbench; .view-stage uses
+    `margin-top: 44px` when #topbar is pinned so swipe transitions never jump or
+    shrink; bottom status bar removed for a cleaner uncluttered viewport), left
+    collapsible drawer dock (#left-dock sliding off-screen via margin-left with
+    its attached vertical #btnPopoutLeft tab matching the right tabs, featuring
+    Tray and Favorites tabs, .left-dock-toolbar with #leftDockSearchInput live
+    filter and #btnWorkbenchOpenShop; Tray and Favorites render thumbnails
+    immediately on Workbench entry via actions.ensureThumbnailsStarted with
+    prioritized queueing), and two independent right-edge popout drawers inside
+    #viewport-wrap (#right-dock / .dock-right-popouts: #rightOutlinerSlot /
+    #rightOutlinerPane on top with #btnPopoutOutliner pull tab,
+    Parts/Cables-only #outlinerFilterTabs, and unclipped .outliner-scroll list
+    height via `#rightOutlinerPane .outliner-parts-list / .outliner-cables-list`;
+    #rightDrawersSplitter movable resizer defaulting to 50/50 when both drawers
+    are open and expanding the single open drawer across free space while
+    reserving generous 152px/132px clearance for closed pull tabs;
+    #rightInspectorSlot / #rightInspectorDrawer on bottom with #btnPopoutInspector
+    pull tab and a tabs-within-tabs Inspector replacing the old vertical icon
+    rail with labeled top tabs [Selected | Scene | Check & BOM (with live
+    #toolsFaultBadge counter)] and contextual sub-tabs: Selected -> [Transform
+    (with #btnInspToggleHide / #btnInspToggleLock quick-toggle buttons, compact
+    3-col X/Y/Z grids, and .insp-action-sep "Quick Actions" divider) | Options &
+    Ports (with live #subTabPortsCount, showing Board Power Status + dedicated
+    non-GPIO connectors and a compact 3D GPIO pin count summary)], Scene ->
+    [Environment | Lighting | Camera], Check & BOM -> [Fit & Circuit | Power
+    Sim | Export BOM]), a #wbEmptyQuickStart card when the Workbench has 0
+    parts/cases (1-click Pick Enclosure, Browse Parts, or Load Example Build
+    from home.json), a unified collapsible bottom-middle strip (#vpBottomDock
+    with upward #btnPopoutBottom popout tab) combining Move [W] / Rotate [E] /
+    Cut [H] / Measure [M] + #btnRailPowerSim (`Power: ON/OFF`) /
+    #btnRailXrayFlow (`X-Ray: ON/OFF`) / Snap / Space / ? Help + Camera
+    (Focus / Fly / Top (+Y) / Front (+Z) / Side (+X) / Iso) — shifting left via
+    #viewport-wrap.has-inspector-open when Inspector is pulled out and wired
+    solely through viewportInteraction.js to prevent double-toggle conflicts;
+    selected cable bend nodes in cableRouting.js / cableManager.js use large
+    opaque black spheres with active peach focus collar, #shortcutsModalOverlay
+    (`?` key or button showing live customized keybinds), pre-wiring port role
+    & 5V->3.3V / Power->GND safety warnings in #portTooltip on hover, and a
+    .wb-center-col housing #wbPinnedOptionsBar which stays hidden until the
+    user pins 1+ quick options (persisted in ./breadbox_data/preferences.json,
+    max 8 pinned items, supporting long-press 420ms expand+tilt drag reordering
+    with fluid sibling displacement); users can pin/unpin curated general
+    controls from the Inspector (Transform: Rename, Rot 0°, Drop Floor, Center
+    X/Z, Duplicate, Delete; Enclosure: Open/Close Lid, Shell Shading, Liner,
     Interior Bounds; Scene: Backdrop, Grid, Signal-Colored Header Pins, Space,
     Snap, Lighting Mode, Camera Mode; Fit & BOM: Fit & Circuit Check [opens
-    Tools tab and runs check], BOM .csv, BOM .txt), and selection/case-gated
-    pinned controls display locked/disabled until a compatible target is active.
+    Check & BOM -> Fit & Circuit and runs check], BOM .csv, BOM .txt), and
+    selection/case-gated pinned controls display locked/disabled until a
+    compatible target is active.
     The right-panel Scene tab includes a Signal-Colored Header Pins toggle
     (#chkColoredPins, persisted in ./breadbox_data/settings.json) that switches
     header pins live between realistic plated silver (default) and electrical
@@ -354,7 +399,7 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
     persisted on disk in ./breadbox_data/settings.json, featuring a 44px
     #settingsSubbar (live search filter, device save status badge, Reset to
     Defaults), left category sidebar, and scrollable sections:
-      - Startup & Motion: Skip Startup Intro, Reduced Motion.
+      - Startup & Motion: Skip Startup Intro, Reduced Motion, Pin Top Navigation Bar.
       - Theme & Backgrounds: 5 dark surface themes (Warm Charcoal, Obsidian
         Mono, Workshop Olive, Espresso Ink, High Contrast), 6 accent presets +
         custom hex color picker, Home Background Style (Cross Field + active;
@@ -386,8 +431,9 @@ Brand Logo, Topbar & Views (index.html + src/views/* + homeController.js + shopC
   - Saved Projects Modal (#projectsModalOverlay): Accessible from Projects in
     #topbar across all views (#btnHomeTopProjects) and from #workbenchSubbar
     (#btnOpenProjectsModal), handling ./saves/ browsing, Rename (updating both
-    projectName and filename), Resume Auto-Save, New Blank Build, Import,
-    Export, and Delete.
+    projectName and filename), Resume Auto-Save, New Blank Build, Load Example
+    Build (`./home.json` via `loadExampleCyberdeck()`), Import, Export, and
+    Delete.
 
 Hard Visual & Layout Bans:
 
@@ -456,9 +502,9 @@ Hard Visual & Layout Bans:
       - index.html contains only #app > #topbar + #viewStage skeletons, then
         loads 7 classic synchronous IIFE scripts BEFORE <script type="module"
         src="./src/main.js"> in this exact dependency order:
-        1. topbarAndModals.js (populates uniform #topbar, appends #fileInput,
-           #topbarHoverHint, #contextMenu, and modals incl. #appDialogOverlay
-           to #app)
+        1. topbarAndModals.js (populates uniform #topbar incl. #btnPinTopbar,
+           appends #fileInput, #topbarHoverHint, #contextMenu, and modals incl.
+           #shortcutsModalOverlay & #appDialogOverlay to #app)
         2. homeView.js (appends #view-home to #viewStage)
         3. shopView.js (appends #view-shop to #viewStage)
         4. workbenchSubbar.js (appends #view-workbench, #workbenchSubbar, empty
@@ -511,6 +557,21 @@ Hard Visual & Layout Bans:
       - Any user-visible scene mutation MUST call recordHistory() (max 100
         entries).
       - Moving parts/lids/waypoints MUST set appState.cablesDirty = true.
+      - Workbench rendering in `src/main.js` is demand-driven via
+        `appState.renderDirty` (and `actions.requestRender()`) — frames render
+        only when camera/gizmo/fly/scene/part animations or active X-ray/sim
+        effects are dirty or animating, and `document.hidden` pauses both
+        Workbench and Home loops.
+      - Desk environment textures (`createDeskEnvironment` in `sceneSetup.js`
+        and `homeShowcase3D.js`) are lazy-built on first switch to `desk` mode;
+        `heightCanvasToNormalTexture()` downsamples oversized height canvases
+        (`maxDim = 768`); `batteryTextures.js`, `keyboardTextures.js`, and
+        `lcd5Textures.js` cache shared `CanvasTexture`s (`userData.shared`);
+        `partThumbnails.js` runs on-demand when Parts Storage opens (with
+        `prioritizePartThumbnails()` for visible/tray/favorite items); and
+        `loadProjectPayloadAsync()` / `homeShowcase3D.js` chunk part spawning
+        across animation frames (~9ms budget) while `persistence.js` defers
+        `buildSessionSnapshot()` until the debounce timer fires.
   - Runtime & Browser Constraints:
       - No bundler; ES modules require HTTP(S) (file:// fails browser CORS).
       - Three.js 0.170.0 loads locally from ./vendor/three/ via importmap

@@ -650,14 +650,9 @@ export function initPinnedBar() {
         btn.className = 'pinned-btn pinned-btn-sage';
         btn.textContent = 'Fit & Circuit Check';
         btn.addEventListener('click', () => {
-          const rightDock = document.getElementById('right-dock');
-          const btnExpandRight = document.getElementById('btnExpandRight');
-          if (rightDock?.classList.contains('collapsed')) {
-            rightDock.classList.remove('collapsed');
-            btnExpandRight?.classList.add('hidden');
-            actions.resizeViewport?.();
-          }
+          actions.setInspectorOpen?.(true);
           actions.switchRightTab?.('inspector-tools');
+          actions.setToolsSubTab?.('fit');
           actions.runFitCheck?.();
         });
         wrap.appendChild(btn);
@@ -728,8 +723,13 @@ export function initPinnedBar() {
     itemsEl.innerHTML = '';
 
     const hasItems = appState.pinnedOptions.length > 0;
+    const wasHidden = barEl?.classList.contains('hidden');
     barEl?.classList.toggle('has-pinned-items', hasItems);
+    barEl?.classList.toggle('hidden', !hasItems);
     excavateSepEl?.classList.toggle('hidden', !hasItems);
+    if (Boolean(wasHidden) === hasItems) {
+      requestAnimationFrame(() => actions.resizeViewport?.());
+    }
 
     appState.pinnedOptions.forEach((pinId) => {
       const def = PIN_DEFINITIONS[pinId];
@@ -759,15 +759,239 @@ export function initPinnedBar() {
       wrap.appendChild(unpinBtn);
 
       wrap.addEventListener('contextmenu', (e) => {
+        if (itemsEl.classList.contains('is-reordering')) {
+          e.preventDefault();
+          return;
+        }
         e.preventDefault();
         unpinOption(pinId);
       });
 
+      attachPinLongPressDrag(wrap);
       itemsEl.appendChild(wrap);
     });
 
     syncPinnedBar();
     syncInspectorPinButtons();
+  }
+
+  let suppressPinClickUntil = 0;
+
+  if (itemsEl && !itemsEl.dataset.dragClickGuard) {
+    itemsEl.dataset.dragClickGuard = '1';
+    itemsEl.addEventListener(
+      'click',
+      (e) => {
+        if (performance.now() < suppressPinClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation?.();
+        }
+      },
+      true
+    );
+  }
+
+  function attachPinLongPressDrag(wrap) {
+    const HOLD_MS = 420;
+    const PRIME_MS = 110;
+    const MOVE_CANCEL_PX = 6;
+
+    let primeTimer = 0;
+    let holdTimer = 0;
+    let pointerId = null;
+    let downX = 0;
+    let downY = 0;
+    let lastX = 0;
+    let lastMoveTime = 0;
+    let isDragging = false;
+    let dragState = null;
+
+    function clearTimers() {
+      clearTimeout(primeTimer);
+      clearTimeout(holdTimer);
+      primeTimer = 0;
+      holdTimer = 0;
+      wrap.classList.remove('is-hold-priming');
+    }
+
+    function detachWindowListeners() {
+      window.removeEventListener('pointermove', onWindowMove);
+      window.removeEventListener('pointerup', onWindowUp);
+      window.removeEventListener('pointercancel', onWindowUp);
+    }
+
+    function applyTransforms(clientX, clientY) {
+      if (!dragState) return;
+      const now = performance.now();
+      const dt = Math.max(8, now - lastMoveTime);
+      const vx = ((clientX - lastX) / dt) * 16;
+      lastX = clientX;
+      lastMoveTime = now;
+
+      const dx = clientX - downX;
+      const rawDy = (clientY - downY) * 0.35;
+      const clampedDy = Math.max(-9, Math.min(9, rawDy));
+      const dragCenter = dragState.dragLeft + dragState.dragWidth * 0.5 + dx;
+
+      // Pick nearest candidate slot with subtle hysteresis to prevent border jitter
+      let bestIdx = dragState.targetIdx;
+      let bestDist = Math.abs(dragCenter - dragState.layouts[bestIdx].dragCenter) - 4;
+      for (let k = 0; k < dragState.layouts.length; k++) {
+        const d = Math.abs(dragCenter - dragState.layouts[k].dragCenter);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = k;
+        }
+      }
+
+      if (bestIdx !== dragState.targetIdx) {
+        dragState.targetIdx = bestIdx;
+        const activeLayout = dragState.layouts[bestIdx];
+        dragState.wraps.forEach((sib, idx) => {
+          if (idx === dragState.dragIdx) return;
+          const shiftX = activeLayout.lefts[idx] - dragState.rects[idx].left;
+          sib.style.transform = Math.abs(shiftX) > 0.25 ? `translate3d(${shiftX.toFixed(1)}px, 0, 0)` : '';
+        });
+      }
+
+      const leanDeg = Math.max(-3.5, Math.min(3.5, vx * 0.28));
+      const tiltDeg = -2.4 + leanDeg;
+      wrap.style.transform = `translate3d(${dx.toFixed(1)}px, ${clampedDy.toFixed(1)}px, 0) scale(1.09) rotate(${tiltDeg.toFixed(2)}deg)`;
+    }
+
+    function startDrag() {
+      clearTimers();
+      if (!itemsEl || !itemsEl.contains(wrap)) return;
+      const wraps = Array.from(itemsEl.querySelectorAll('.wb-pinned-item[data-pin-id]'));
+      if (wraps.length < 2) {
+        detachWindowListeners();
+        return;
+      }
+
+      const active = document.activeElement;
+      if (active && wrap.contains(active) && typeof active.blur === 'function') {
+        active.blur();
+      }
+
+      const rects = wraps.map((el) => el.getBoundingClientRect());
+      const dragIdx = wraps.indexOf(wrap);
+      if (dragIdx === -1) return;
+
+      const widths = rects.map((r) => r.width);
+      const baseLeft = rects[0].left;
+      const gap = rects.length > 1 ? Math.max(0, rects[1].left - rects[0].right) : 6;
+
+      const layouts = [];
+      for (let k = 0; k < wraps.length; k++) {
+        const others = [];
+        for (let i = 0; i < wraps.length; i++) {
+          if (i !== dragIdx) others.push(i);
+        }
+        const ordered = [...others.slice(0, k), dragIdx, ...others.slice(k)];
+        let cursor = baseLeft;
+        const lefts = new Array(wraps.length);
+        for (const origIdx of ordered) {
+          lefts[origIdx] = cursor;
+          cursor += widths[origIdx] + gap;
+        }
+        layouts.push({
+          ordered,
+          lefts,
+          dragLeft: lefts[dragIdx],
+          dragCenter: lefts[dragIdx] + widths[dragIdx] * 0.5,
+        });
+      }
+
+      isDragging = true;
+      suppressPinClickUntil = performance.now() + 60000;
+      dragState = {
+        wraps,
+        rects,
+        dragIdx,
+        dragLeft: rects[dragIdx].left,
+        dragWidth: widths[dragIdx],
+        targetIdx: dragIdx,
+        layouts,
+      };
+
+      barEl?.classList.add('is-reordering');
+      itemsEl.classList.add('is-reordering');
+      wrap.classList.add('is-drag-lifted');
+      wrap.style.transform = 'translate3d(0, -1px, 0) scale(1.09) rotate(-2.4deg)';
+    }
+
+    function onWindowMove(e) {
+      if (e.pointerId !== pointerId) return;
+      if (!isDragging) {
+        const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+        if (dist > MOVE_CANCEL_PX) {
+          clearTimers();
+          detachWindowListeners();
+        }
+        return;
+      }
+      e.preventDefault();
+      applyTransforms(e.clientX, e.clientY);
+    }
+
+    function onWindowUp(e) {
+      if (e.pointerId !== pointerId) return;
+      clearTimers();
+      detachWindowListeners();
+      if (!isDragging || !dragState) return;
+
+      isDragging = false;
+      suppressPinClickUntil = performance.now() + 320;
+      const finalLayout = dragState.layouts[dragState.targetIdx];
+      const settleX = finalLayout.dragLeft - dragState.dragLeft;
+      const changed = dragState.targetIdx !== dragState.dragIdx;
+      const nextOrder = finalLayout.ordered.map((idx) => dragState.wraps[idx].dataset.pinId).filter(Boolean);
+
+      wrap.classList.add('is-drag-settling');
+      wrap.style.transform = `translate3d(${settleX.toFixed(1)}px, 0, 0) scale(1) rotate(0deg)`;
+
+      dragState = null;
+      setTimeout(() => {
+        barEl?.classList.remove('is-reordering');
+        itemsEl?.classList.remove('is-reordering');
+        wrap.classList.remove('is-drag-lifted', 'is-drag-settling');
+        if (changed && nextOrder.length === appState.pinnedOptions.length) {
+          appState.pinnedOptions = nextOrder;
+          savePins(appState.pinnedOptions);
+        }
+        renderPinnedBar();
+      }, 185);
+    }
+
+    wrap.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      if (e.target.closest('.pinned-unpin-btn')) return;
+      if (e.target.tagName === 'INPUT' && document.activeElement === e.target) return;
+      if (appState.pinnedOptions.length < 2) return;
+
+      clearTimers();
+      detachWindowListeners();
+
+      pointerId = e.pointerId;
+      downX = e.clientX;
+      downY = e.clientY;
+      lastX = e.clientX;
+      lastMoveTime = performance.now();
+      isDragging = false;
+
+      primeTimer = setTimeout(() => {
+        wrap.classList.add('is-hold-priming');
+      }, PRIME_MS);
+
+      holdTimer = setTimeout(() => {
+        startDrag();
+      }, HOLD_MS);
+
+      window.addEventListener('pointermove', onWindowMove);
+      window.addEventListener('pointerup', onWindowUp);
+      window.addEventListener('pointercancel', onWindowUp);
+    });
   }
 
   function syncPinnedBar() {

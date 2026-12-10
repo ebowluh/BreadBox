@@ -222,12 +222,28 @@ body {
     box-shadow 0.42s var(--ease-out);
 }
 
-#topbar.is-topbar-open {
+#topbar.is-topbar-open,
+body.is-topbar-pinned #topbar:not(.is-boot-intro) {
   transform: translateY(0);
   opacity: 1;
   border-bottom-color: var(--border-light);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   pointer-events: auto;
+}
+
+.topbar-pin-btn svg {
+  transition: transform 0.2s var(--ease-out);
+}
+
+.topbar-pin-btn.active {
+  color: var(--accent);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.topbar-pin-btn:not(.active) svg {
+  transform: rotate(35deg);
+  opacity: 0.72;
 }
 
 #topbar.is-boot-intro,
@@ -336,6 +352,10 @@ body {
 
 #topbar.is-home .brand-title-clip > h1 {
   transform: translateX(-6px);
+}
+
+#topbar.is-workbench #homeRightTools .seg-group {
+  display: none;
 }
 
 .brand-logo-wrap {
@@ -568,7 +588,7 @@ body {
 }
 
 .project-title-input {
-  width: 165px !important;
+  width: 192px !important;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 5px;
@@ -595,6 +615,11 @@ body {
 .topbar-case-btn:hover {
   border-color: var(--accent);
   background: #272622;
+}
+
+.topbar-case-btn.is-no-case {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
 }
 
 .case-btn-sub {
@@ -668,6 +693,18 @@ body {
 .tool-btn-save {
   color: var(--pastel-sage);
   font-weight: 600;
+}
+
+.tool-btn-danger {
+  color: var(--pastel-rose);
+  border-color: rgba(212, 150, 150, 0.28);
+  background: rgba(212, 150, 150, 0.08);
+}
+
+.tool-btn-danger:hover {
+  color: #f6e3e3;
+  border-color: rgba(212, 150, 150, 0.55);
+  background: rgba(212, 150, 150, 0.16);
 }
 
 .topbar-select {
@@ -747,13 +784,33 @@ body {
 .autosave-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 5px;
   padding: 3px 8px;
   font-size: 11px;
   white-space: nowrap;
+}
+
+.autosave-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.65;
+  flex-shrink: 0;
+  transition: background 0.2s ease, opacity 0.2s ease;
+}
+
+.autosave-dot.is-saved {
+  background: var(--pastel-sage);
+  opacity: 1;
+}
+
+.autosave-dot.is-dirty {
+  background: var(--pastel-sand);
+  opacity: 1;
 }
 
 .autosave-prefix {
@@ -797,6 +854,12 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  margin-top: 0;
+  transition: margin-top 0.3s var(--ease-out);
+}
+
+body.is-topbar-pinned #topbar:not(.is-boot-intro) + .view-stage {
+  margin-top: 44px;
 }
 
 .app-view {

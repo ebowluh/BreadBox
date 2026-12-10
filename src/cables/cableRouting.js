@@ -134,29 +134,33 @@ export function rebuildWaypointMeshes(cable, waypointsGroup, selectedCableId) {
   });
 
   cable.waypoints.forEach((wp, idx) => {
-    const geo = new THREE.OctahedronGeometry(2.05, 0);
+    const geo = new THREE.SphereGeometry(3.2, 18, 14);
     const mat = new THREE.MeshStandardMaterial({
-      color: 0xd8c48a,
-      emissive: 0xd8c48a,
-      emissiveIntensity: 0.25,
-      roughness: 0.28,
-      metalness: 0.16,
+      color: 0x050506,
+      emissive: 0x000000,
+      emissiveIntensity: 0,
+      roughness: 0.34,
+      metalness: 0.08,
+      transparent: false,
+      opacity: 1.0,
     });
     const mesh = new THREE.Mesh(geo, mat);
+    mesh.renderOrder = 22;
     mesh.userData.cableId = cable.id;
     mesh.userData.waypointIdx = idx;
     mesh.visible = cable.id === selectedCableId;
 
-    const collarGeo = new THREE.TorusGeometry(2.85, 0.22, 8, 28);
+    const collarGeo = new THREE.TorusGeometry(4.25, 0.34, 10, 32);
     const collarMat = new THREE.MeshBasicMaterial({
       color: 0xdfa88e,
-      transparent: true,
-      opacity: 0.9,
+      transparent: false,
+      opacity: 1.0,
       depthTest: false,
     });
     const collar = new THREE.Mesh(collarGeo, collarMat);
     collar.rotation.x = Math.PI / 2;
     collar.visible = false;
+    collar.renderOrder = 23;
     collar.userData.isWaypointCollar = true;
     collar.userData.cableId = cable.id;
     collar.userData.waypointIdx = idx;

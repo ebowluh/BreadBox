@@ -11,9 +11,26 @@ export function createShopTray(ctx) {
   const leftFavCountBadge = document.getElementById('leftFavCountBadge');
   const workbenchTrayList = document.getElementById('workbenchTrayList');
   const workbenchFavoritesList = document.getElementById('workbenchFavoritesList');
+  const leftDockSearchInput = document.getElementById('leftDockSearchInput');
+
+  function matchesLeftDockFilter(meta) {
+    const q = (leftDockSearchInput?.value || '').trim().toLowerCase();
+    if (!q || !meta) return true;
+    return (
+      meta.label.toLowerCase().includes(q) ||
+      meta.type.toLowerCase().includes(q) ||
+      (meta.category && meta.category.toLowerCase().includes(q)) ||
+      (meta.mountBadge && meta.mountBadge.toLowerCase().includes(q))
+    );
+  }
+
+  leftDockSearchInput?.addEventListener('input', () => {
+    renderTrayUIs();
+  });
 
   function syncShopCardsTrayState() {
-    if (ctx.activeQuickFilter === 'tray') {
+    ctx.renderDepartments?.();
+    if (appState.activePartCategory === 'Tray') {
       ctx.renderShopGrid('fade');
       return;
     }
@@ -46,16 +63,26 @@ export function createShopTray(ctx) {
     if (!workbenchFavoritesList) return;
     workbenchFavoritesList.innerHTML = '';
 
+    const filteredFavs = favList.filter((type) => {
+      const meta = PART_CATALOG.find((p) => p.type === type);
+      return meta && matchesLeftDockFilter(meta);
+    });
+
     if (favList.length === 0) {
       workbenchFavoritesList.innerHTML = `
         <div class="empty-msg" style="padding:8px 4px;">
-          No favorite parts yet. Click the star icon on any part in <strong>Parts Storage</strong> to keep it handy here.
+          No favorite parts yet. Star any part in <strong>Parts Storage</strong> to keep it handy here.
         </div>
       `;
       return;
     }
 
-    favList.forEach((type) => {
+    if (filteredFavs.length === 0) {
+      workbenchFavoritesList.innerHTML = '<div class="empty-msg" style="padding:8px 4px;">No favorites match filter.</div>';
+      return;
+    }
+
+    filteredFavs.forEach((type) => {
       const meta = PART_CATALOG.find((p) => p.type === type);
       if (!meta) return;
       const placedCount = appState.placedParts.filter((p) => p.type === type).length;
@@ -106,6 +133,11 @@ export function createShopTray(ctx) {
       leftTrayCountBadge.textContent = totalCount;
       leftTrayCountBadge.classList.toggle('hidden', totalCount === 0);
     }
+    const popoutLeftCount = document.getElementById('popoutLeftCount');
+    if (popoutLeftCount) {
+      popoutLeftCount.textContent = totalCount;
+      popoutLeftCount.classList.toggle('hidden', totalCount === 0);
+    }
 
     shopTrayList.innerHTML = '';
     if (appState.trayItems.length === 0) {
@@ -145,14 +177,21 @@ export function createShopTray(ctx) {
     }
 
     workbenchTrayList.innerHTML = '';
+    const filteredTray = appState.trayItems.filter((entry) => {
+      const meta = PART_CATALOG.find((p) => p.type === entry.type);
+      return meta && matchesLeftDockFilter(meta);
+    });
+
     if (appState.trayItems.length === 0) {
       workbenchTrayList.innerHTML = `
         <div class="empty-msg" style="padding:8px 4px;">
-          Your tray is empty. Click <strong>Open Parts Storage</strong> above to stage components.
+          Your tray is empty. Click <strong>+ Parts Storage</strong> above to stage components.
         </div>
       `;
+    } else if (filteredTray.length === 0) {
+      workbenchTrayList.innerHTML = '<div class="empty-msg" style="padding:8px 4px;">No tray parts match filter.</div>';
     } else {
-      appState.trayItems.forEach((entry) => {
+      filteredTray.forEach((entry) => {
         const meta = PART_CATALOG.find((p) => p.type === entry.type);
         if (!meta) return;
         const placedCount = appState.placedParts.filter((p) => p.type === entry.type).length;
@@ -190,6 +229,14 @@ export function createShopTray(ctx) {
     }
 
     renderFavoritesUIs();
+
+    const neededTypes = [
+      ...appState.trayItems.map((t) => t.type),
+      ...(Array.isArray(appState.favoriteParts) ? appState.favoriteParts : []),
+    ];
+    if (neededTypes.length > 0) {
+      actions.ensureThumbnailsStarted?.(neededTypes);
+    }
   }
 
   function addToTray(type) {

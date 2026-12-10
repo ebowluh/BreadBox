@@ -13,91 +13,121 @@
     `<button class="pin-opt-btn" type="button" data-pin-id="${id}" title="Pin to Top Bar" aria-label="Pin option to top bar">${pinSvg}</button>`;
 
   rightDock.innerHTML = `
-    <div id="rightOutlinerPane" class="right-outliner-pane">
-      <div class="dock-tabs">
-        <button id="btnCollapseRight" class="dock-collapse-btn" title="Collapse Right Dock">▶</button>
-        <span class="dock-title">Scene Outliner</span>
-        <span class="outliner-counts mono">
-          <span id="partCount">0</span>P · <span id="cableCount">0</span>C
-        </span>
-      </div>
+    <div id="rightOutlinerSlot" class="right-drawer-slot right-drawer-slot-top">
+      <section id="rightOutlinerPane" class="right-popout-drawer right-outliner-pane" aria-label="Scene Outliner">
+        <button id="btnPopoutOutliner" class="right-popout-tab right-popout-tab-top" type="button" aria-expanded="true" title="Pull Out / Tuck Outliner">
+          <span class="popout-tab-arrow" aria-hidden="true">▶</span>
+          <span class="popout-tab-label">Outliner</span>
+          <span id="popoutOutlinerCount" class="popout-tab-badge mono">0P·0C</span>
+        </button>
 
-      <div class="outliner-search-row">
-        <input id="outlinerSearchInput" type="search" placeholder="Filter parts or cables..." />
-      </div>
-
-      <div class="outliner-scroll">
-        <div id="outlinerCaseSection" class="outliner-case-section hidden">
-          <div class="outliner-group-label">Enclosure</div>
-          <div id="outlinerCaseItem" class="part-item outliner-case-row">
-            <span id="outlinerCaseLabel" class="part-item-name">Enclosure</span>
-            <span class="part-item-controls" id="outlinerCaseControls">
-              <span class="part-tag tag-sky">CASE</span>
+        <div class="right-drawer-body">
+          <div class="dock-tabs">
+            <span class="dock-title">Outliner</span>
+            <button id="btnOutlinerAddCase" class="mini-btn hidden" title="Add an Enclosure / Case">+ Case</button>
+            <span class="outliner-counts mono">
+              <span id="partCount">0</span>P · <span id="cableCount">0</span>C
             </span>
+            <button id="btnCollapseRight" class="dock-collapse-btn" type="button" title="Tuck Outliner">▶</button>
+          </div>
+
+          <div class="outliner-search-row">
+            <input id="outlinerSearchInput" type="search" placeholder="Search parts..." />
+            <div id="outlinerFilterTabs" class="outliner-filter-tabs" role="tablist" aria-label="Outliner Filter">
+              <button class="outliner-filter-btn active" type="button" data-outliner-filter="parts">
+                <span>Parts</span>
+                <span id="outlinerPartsTabCount" class="outliner-tab-count mono">0</span>
+              </button>
+              <button class="outliner-filter-btn" type="button" data-outliner-filter="cables">
+                <span>Cables</span>
+                <span id="outlinerCablesTabCount" class="outliner-tab-count mono">0</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="outliner-scroll">
+            <div id="outlinerHardwareWrap">
+              <div id="outlinerCaseSection" class="outliner-case-section hidden">
+                <div class="outliner-group-label">Enclosure</div>
+                <div id="outlinerCaseItem" class="part-item outliner-case-row">
+                  <span id="outlinerCaseLabel" class="part-item-name">Enclosure</span>
+                  <span class="part-item-controls" id="outlinerCaseControls">
+                    <span class="part-tag tag-sky">CASE</span>
+                  </span>
+                </div>
+              </div>
+
+              <div id="scenePartsList" class="parts-list outliner-parts-list">
+                <div class="empty-msg">No parts placed yet.</div>
+              </div>
+            </div>
+
+            <div id="outlinerCablesWrap" class="hidden">
+              <div id="cablesList" class="parts-list outliner-cables-list">
+                <div class="empty-msg">Click any port or breadboard hole in 3D to route a wire.</div>
+              </div>
+            </div>
           </div>
         </div>
-
-        <div class="outliner-group-head">
-          <span class="outliner-group-label">Hardware</span>
-          <button id="btnOutlinerAddCase" class="mini-btn hidden" title="Add an Enclosure / Case">+ Case</button>
-        </div>
-        <div id="scenePartsList" class="parts-list outliner-parts-list">
-          <div class="empty-msg">No parts placed yet.</div>
-        </div>
-
-        <div class="outliner-group-label" style="margin-top: 6px;">Cables &amp; Wiring</div>
-        <div id="cablesList" class="parts-list outliner-cables-list">
-          <div class="empty-msg">Click any port or breadboard hole in 3D to route a wire.</div>
-        </div>
-      </div>
+      </section>
     </div>
 
-    <div id="rightDockSplitter" class="dock-v-splitter" title="Drag to resize Outliner / Inspector"></div>
+    <div id="rightDrawersSplitter" class="right-drawers-splitter hidden" title="Drag to resize Outliner &amp; Properties"></div>
 
-    <div class="right-inspector-pane">
-      <nav class="inspector-icon-rail" aria-label="Inspector Sections">
-        <button class="insp-rail-btn active" data-right-tab="inspector-selection" title="Object Transform &amp; Placement">
-          <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 2.5L15 6v6l-6 3.5L3 12V6z" />
-            <path d="M3 6l6 3.5L15 6M9 9.5v6" />
-          </svg>
-        </button>
-        <button class="insp-rail-btn" data-right-tab="inspector-hardware" title="Part Hardware &amp; Case Options">
-          <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="4.5" y="4.5" width="9" height="9" rx="1.2" />
-            <path d="M7 2v2.5M11 2v2.5M7 13.5V16M11 13.5V16M2 7h2.5M2 11h2.5M13.5 7H16M13.5 11H16" />
-          </svg>
-          <span id="inspHardwareDot" class="insp-rail-dot hidden"></span>
-        </button>
-        <button id="railTabCables" class="insp-rail-btn hidden" data-right-tab="inspector-cables" title="Cable Properties">
-          <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 14C4 9 14 9 14 4" />
-            <circle cx="4" cy="14" r="1.5" />
-            <circle cx="14" cy="4" r="1.5" />
-          </svg>
+    <div id="rightInspectorSlot" class="right-drawer-slot right-drawer-slot-bottom">
+      <section id="rightInspectorDrawer" class="right-popout-drawer right-inspector-pane" aria-label="Properties and Tools">
+        <button id="btnPopoutInspector" class="right-popout-tab right-popout-tab-bottom" type="button" aria-expanded="true" title="Pull Out / Tuck Selected, Scene &amp; Tools">
+          <span class="popout-tab-arrow" aria-hidden="true">▶</span>
+          <span class="popout-tab-label">Properties</span>
+          <span id="popoutInspectorBadge" class="popout-tab-dot hidden" aria-hidden="true"></span>
         </button>
 
-        <div class="insp-rail-sep" aria-hidden="true"></div>
+        <div class="right-drawer-body">
+          <nav class="inspector-top-tabs" aria-label="Inspector Sections">
+            <button id="topTabSelected" class="insp-top-tab active" type="button" data-right-tab="inspector-selection" title="Selected Part, Hardware Options, or Cable">
+              <span>Selected</span>
+            </button>
+            <button id="topTabScene" class="insp-top-tab" type="button" data-right-tab="inspector-scene" title="Environment, Grid, Lighting &amp; Camera">
+              <span>Scene</span>
+            </button>
+            <button id="topTabTools" class="insp-top-tab" type="button" data-right-tab="inspector-tools" title="Fit Check, Power Sim &amp; BOM Export">
+              <span>Check &amp; BOM</span>
+              <span id="toolsFaultBadge" class="insp-fault-badge mono hidden">0</span>
+            </button>
+            <button id="btnCollapseInspectorDrawer" class="dock-collapse-btn insp-tuck-btn" type="button" title="Tuck Properties">▶</button>
+          </nav>
 
-        <button class="insp-rail-btn" data-right-tab="inspector-scene" title="Scene, Grid, Snap &amp; Lighting">
-          <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="9" cy="9" r="3.2" />
-            <path d="M9 2v1.6M9 14.4V16M2 9h1.6M14.4 9H16M4.1 4.1l1.1 1.1M12.8 12.8l1.1 1.1M13.9 4.1l-1.1 1.1M5.2 12.8l-1.1 1.1" />
-          </svg>
+      <div id="selectedSubTabs" class="insp-sub-tabs hidden" role="tablist" aria-label="Selected Part Tabs">
+        <button class="insp-sub-tab active" type="button" data-right-tab="inspector-selection">Transform</button>
+        <button class="insp-sub-tab" type="button" data-right-tab="inspector-hardware">
+          <span>Options &amp; Ports</span>
+          <span id="subTabPortsCount" class="insp-sub-count mono hidden">0</span>
+          <span id="inspHardwareDot" class="insp-sub-dot hidden"></span>
         </button>
-        <button class="insp-rail-btn" data-right-tab="inspector-tools" title="Live Power, Fit &amp; Electrical Check + BOM">
-          <svg viewBox="0 0 18 18" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 4.5h10M4 9h10M4 13.5h6" />
-            <path d="M12.5 13l1.5 1.5 2.5-2.8" />
-          </svg>
-        </button>
-      </nav>
+      </div>
+
+      <div id="sceneSubTabs" class="insp-sub-tabs hidden" role="tablist" aria-label="Scene Sub-Tabs">
+        <button class="insp-sub-tab active" type="button" data-scene-sub="env">Environment</button>
+        <button class="insp-sub-tab" type="button" data-scene-sub="light">Lighting</button>
+        <button class="insp-sub-tab" type="button" data-scene-sub="cam">Camera</button>
+      </div>
+
+      <div id="toolsSubTabs" class="insp-sub-tabs hidden" role="tablist" aria-label="Check &amp; BOM Sub-Tabs">
+        <button class="insp-sub-tab active" type="button" data-tools-sub="fit">Fit &amp; Circuit</button>
+        <button class="insp-sub-tab" type="button" data-tools-sub="power">Power Sim</button>
+        <button class="insp-sub-tab" type="button" data-tools-sub="bom">Export BOM</button>
+      </div>
 
       <div class="dock-scroll inspector-scroll">
         <!-- TAB 1: OBJECT TRANSFORM & PLACEMENT -->
         <div id="selectionEmptyHint" class="panel empty-inspector-hint">
-          <h2>Transform</h2>
-          <p class="hint" style="margin-top: 0;">Select any part or enclosure in the 3D viewport or Outliner (Shift+Click to multi-select and align).</p>
+          <h2>Nothing Selected</h2>
+          <p class="hint" style="margin-top: 0; margin-bottom: 10px;">Click any part, cable, or port in the 3D view (or Outliner above) to edit or wire it. Hold Shift to multi-select.</p>
+          <div class="btn-group">
+            <button id="btnEmptyPickCase" class="btn btn-sand" type="button">Pick Case</button>
+            <button id="btnEmptyGoScene" class="btn" type="button">Scene Setup</button>
+            <button id="btnEmptyGoCheck" class="btn btn-sage" type="button">Run Check</button>
+          </div>
         </div>
 
         <section id="multiSelectPanel" class="panel hidden">
@@ -143,7 +173,9 @@
             </div>
             <div class="panel-head-actions">
               <span id="partLockedBadge" class="part-tag tag-sand hidden">LOCKED</span>
-              <button id="btnFocusPart" class="mini-btn" title="Focus Camera on Part (.)">Focus</button>
+              <button id="btnInspToggleHide" class="mini-btn" type="button" title="Hide / Show Selected Part">Hide</button>
+              <button id="btnInspToggleLock" class="mini-btn" type="button" title="Lock / Unlock Selected Part">Lock</button>
+              <button id="btnFocusPart" class="mini-btn" type="button" title="Focus Camera on Part (.)">Focus</button>
             </div>
           </div>
 
@@ -207,7 +239,9 @@
             </div>
           </div>
 
-          <div class="btn-group" style="margin-top: 10px;">
+          <div class="insp-action-sep" aria-hidden="true"></div>
+          <div class="blender-prop-label">Quick Actions</div>
+          <div class="btn-group">
             <button id="btnStackBelow" class="btn btn-sky">Stack on Surface Below</button>
           </div>
           <div class="btn-group" style="margin-top: 6px;">
@@ -419,9 +453,8 @@
             </div>
 
             <div id="computePowerHelpers" class="panel context-panel hidden">
-              <h2>Board Power &amp; GPIO Outputs</h2>
-              <span id="computePowerStatusText" class="context-label">Unpowered (Connect 5V + GND)</span>
-              <div id="computeGpioList" class="preset-chips"></div>
+              <h2>Board Power Status</h2>
+              <span id="computePowerStatusText" class="context-label" style="margin-bottom: 0;">Unpowered (Connect 5V + GND)</span>
             </div>
 
             <div id="heatsinkHelpers" class="panel context-panel hidden">
@@ -523,9 +556,9 @@
             </div>
 
             <section id="partPortsSection" class="panel">
-              <h2>Ports &amp; Pinout (<span id="partPortsCount" class="mono">0</span>)</h2>
+              <h2>Ports &amp; Connectors (<span id="partPortsCount" class="mono">0</span>)</h2>
               <div id="partPortsList" class="ports-summary-list">
-                <div class="empty-msg">No electrical ports on this part.</div>
+                <div class="empty-msg">No connectors on this part.</div>
               </div>
             </section>
           </div>
@@ -627,85 +660,68 @@
 
         <!-- TAB 4: SCENE, GRID, SNAP & LIGHTING -->
         <div id="sceneInspectorContainer" class="hidden">
-          <section class="panel">
-            <h2>Live Power &amp; X-Ray Flow</h2>
-            <label class="toggle-row">
-              <input id="chkSimPower" type="checkbox" checked />
-              <span>Live DC Power Simulation</span>
-            </label>
-            <label class="toggle-row">
-              <input id="chkSimXray" type="checkbox" checked />
-              <span>Fiber-Optic X-Ray &amp; Copper Rails</span>
-            </label>
-            <div class="control-row" style="margin-top: 6px; margin-bottom: 0;">
-              <label for="simFlowModeSelect">Current Flow Direction</label>
-              <select id="simFlowModeSelect">
-                <option value="conventional">Conventional (+ → −)</option>
-                <option value="electron">Electron Flow (− → +)</option>
-              </select>
-            </div>
-          </section>
+          <div data-scene-panel="env" class="subtab-panel-stack">
+            <section class="panel">
+              <h2>Environment &amp; Grid</h2>
 
-          <section class="panel">
-            <h2>Environment &amp; Grid</h2>
-
-            <div class="control-row">
-              <div class="insp-label-pin-row">
-                <label for="sceneEnvSelect">Backdrop</label>
-                ${pinBtn('scene_env')}
+              <div class="control-row">
+                <div class="insp-label-pin-row">
+                  <label for="sceneEnvSelect">Backdrop</label>
+                  ${pinBtn('scene_env')}
+                </div>
+                <select id="sceneEnvSelect">
+                  <option value="void">Dark Void + Grid</option>
+                  <option value="desk">Realistic Desk + ESD Work Mat</option>
+                </select>
               </div>
-              <select id="sceneEnvSelect">
-                <option value="void">Dark Void + Grid</option>
-                <option value="desk">Realistic Desk + ESD Work Mat</option>
-              </select>
-            </div>
 
-            <div class="toggle-pin-row">
-              <label class="toggle-row">
-                <input id="chkGrid" type="checkbox" checked />
-                <span>Show 10mm / 100mm Grid</span>
-              </label>
-              ${pinBtn('scene_grid')}
-            </div>
-
-            <div class="toggle-pin-row">
-              <label class="toggle-row">
-                <input id="chkColoredPins" type="checkbox" />
-                <span>Signal-Colored Header Pins</span>
-              </label>
-              ${pinBtn('scene_colored_pins')}
-            </div>
-          </section>
-
-          <section class="panel">
-            <h2>Transform Gizmo</h2>
-
-            <div class="control-row">
-              <div class="insp-label-pin-row">
-                <label for="gizmoSpaceSelect">Orientation Space (X)</label>
-                ${pinBtn('scene_space')}
+              <div class="toggle-pin-row">
+                <label class="toggle-row">
+                  <input id="chkGrid" type="checkbox" checked />
+                  <span>Show 10mm / 100mm Grid</span>
+                </label>
+                ${pinBtn('scene_grid')}
               </div>
-              <select id="gizmoSpaceSelect">
-                <option value="local">Local</option>
-                <option value="world">Global (World)</option>
-              </select>
-            </div>
 
-            <div class="control-row" style="margin-bottom: 0;">
-              <div class="insp-label-pin-row">
-                <label for="gizmoSnapSelect">Snap Increment</label>
-                ${pinBtn('scene_snap')}
+              <div class="toggle-pin-row">
+                <label class="toggle-row">
+                  <input id="chkColoredPins" type="checkbox" />
+                  <span>Signal-Colored Header Pins</span>
+                </label>
+                ${pinBtn('scene_colored_pins')}
               </div>
-              <select id="gizmoSnapSelect">
-                <option value="1">1 mm / 15°</option>
-                <option value="2.54">2.54 mm (BB) / 15°</option>
-                <option value="5">5 mm / 15°</option>
-                <option value="0">Smooth (Off)</option>
-              </select>
-            </div>
-          </section>
+            </section>
 
-          <section class="panel">
+            <section class="panel">
+              <h2>Transform Gizmo</h2>
+
+              <div class="control-row">
+                <div class="insp-label-pin-row">
+                  <label for="gizmoSpaceSelect">Orientation Space (X)</label>
+                  ${pinBtn('scene_space')}
+                </div>
+                <select id="gizmoSpaceSelect">
+                  <option value="local">Local</option>
+                  <option value="world">Global (World)</option>
+                </select>
+              </div>
+
+              <div class="control-row" style="margin-bottom: 0;">
+                <div class="insp-label-pin-row">
+                  <label for="gizmoSnapSelect">Snap Increment</label>
+                  ${pinBtn('scene_snap')}
+                </div>
+                <select id="gizmoSnapSelect">
+                  <option value="1">1 mm / 15°</option>
+                  <option value="2.54">2.54 mm (BB) / 15°</option>
+                  <option value="5">5 mm / 15°</option>
+                  <option value="0">Smooth (Off)</option>
+                </select>
+              </div>
+            </section>
+          </div>
+
+          <section class="panel hidden" data-scene-panel="light">
             <h2>Lighting</h2>
 
             <div class="control-row">
@@ -743,7 +759,7 @@
             </div>
           </section>
 
-          <section class="panel">
+          <section class="panel hidden" data-scene-panel="cam">
             <h2>Camera Navigation</h2>
 
             <div class="control-row">
@@ -768,37 +784,7 @@
 
         <!-- TAB 5: LIVE POWER, FIT, ELECTRICAL CHECK & BOM -->
         <div id="toolsInspectorContainer" class="hidden">
-          <section class="panel">
-            <h2>Live DC Power Budget</h2>
-            <div class="readout-grid mono" style="margin-bottom: 8px;">
-              <span>Total Draw:</span><strong id="simTotalWatts">0.00 W</strong>
-              <span>Current:</span><strong id="simTotalCurrent">0 mA</strong>
-              <span>Active Sources:</span><strong id="simActiveSources">0</strong>
-              <span>Faults:</span><strong id="simFaultCount">0</strong>
-            </div>
-
-            <div class="sim-watt-legend">
-              <div class="sim-watt-bar"></div>
-              <div class="sim-watt-labels mono">
-                <span>0V</span>
-                <span>0.05W</span>
-                <span>3W</span>
-                <span>15W</span>
-                <span>Fault</span>
-              </div>
-            </div>
-
-            <label class="toggle-row" style="margin-top: 8px;">
-              <input id="chkSimProtected" type="checkbox" />
-              <span>Bench PSU Current-Limit (No Fry)</span>
-            </label>
-
-            <button id="btnResetFriedParts" class="btn btn-rose" type="button" style="width: 100%; margin-top: 6px;" disabled>
-              Replace Fried Parts
-            </button>
-          </section>
-
-          <section class="panel">
+          <section class="panel" data-tools-panel="fit">
             <h2>Fit &amp; Circuit Check</h2>
             <p class="hint" style="margin-top: 0; margin-bottom: 8px;">
               Checks enclosure clearances, part-vs-part overlaps, breadboard/wire shorts, 5V→3.3V hazards, missing shared ground, and floating cable ends.
@@ -814,7 +800,58 @@
             </div>
           </section>
 
-          <section class="panel">
+          <div data-tools-panel="power" class="subtab-panel-stack hidden">
+            <section class="panel">
+              <h2>Live Power &amp; X-Ray Flow</h2>
+              <label class="toggle-row">
+                <input id="chkSimPower" type="checkbox" checked />
+                <span>Live DC Power Simulation</span>
+              </label>
+              <label class="toggle-row">
+                <input id="chkSimXray" type="checkbox" checked />
+                <span>Fiber-Optic X-Ray &amp; Copper Rails</span>
+              </label>
+              <div class="control-row" style="margin-top: 6px; margin-bottom: 0;">
+                <label for="simFlowModeSelect">Current Flow Direction</label>
+                <select id="simFlowModeSelect">
+                  <option value="conventional">Conventional (+ → −)</option>
+                  <option value="electron">Electron Flow (− → +)</option>
+                </select>
+              </div>
+            </section>
+
+            <section class="panel">
+              <h2>Live DC Power Budget</h2>
+              <div class="readout-grid mono" style="margin-bottom: 8px;">
+                <span>Total Draw:</span><strong id="simTotalWatts">0.00 W</strong>
+                <span>Current:</span><strong id="simTotalCurrent">0 mA</strong>
+                <span>Active Sources:</span><strong id="simActiveSources">0</strong>
+                <span>Faults:</span><strong id="simFaultCount">0</strong>
+              </div>
+
+              <div class="sim-watt-legend">
+                <div class="sim-watt-bar"></div>
+                <div class="sim-watt-labels mono">
+                  <span>0V</span>
+                  <span>0.05W</span>
+                  <span>3W</span>
+                  <span>15W</span>
+                  <span>Fault</span>
+                </div>
+              </div>
+
+              <label class="toggle-row" style="margin-top: 8px;">
+                <input id="chkSimProtected" type="checkbox" />
+                <span>Bench PSU Current-Limit (No Fry)</span>
+              </label>
+
+              <button id="btnResetFriedParts" class="btn btn-rose" type="button" style="width: 100%; margin-top: 6px;" disabled>
+                Replace Fried Parts
+              </button>
+            </section>
+          </div>
+
+          <section class="panel hidden" data-tools-panel="bom">
             <h2>Bill of Materials (BOM)</h2>
             <p class="hint" style="margin-top: 0; margin-bottom: 8px;">
               Export a parts &amp; cable length sheet for your current workbench build.
@@ -832,6 +869,8 @@
           </section>
         </div>
       </div>
+    </div>
+      </section>
     </div>
   `;
 })();

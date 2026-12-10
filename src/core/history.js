@@ -45,6 +45,7 @@ export function recordHistory() {
     appState.undoStack.shift();
   }
   appState.redoStack.length = 0;
+  appState.renderDirty = true;
   syncHistoryButtons();
   appState.actions.scheduleAutosave?.();
 }

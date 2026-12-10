@@ -15,17 +15,6 @@
         </div>
 
         <div class="wb-subbar-group">
-          <span class="subbar-label">Filter</span>
-          <div id="shopQuickFilters" class="seg-group">
-            <button class="tool-btn active" data-quick-filter="all">All</button>
-            <button class="tool-btn" data-quick-filter="tray">In Tray</button>
-            <button class="tool-btn" data-quick-filter="breadboard">Breadboard</button>
-            <button class="tool-btn" data-quick-filter="mountable">Mountable</button>
-            <button class="tool-btn" data-quick-filter="usb_power">USB / Power</button>
-          </div>
-        </div>
-
-        <div class="wb-subbar-group">
           <span class="subbar-label">Sort</span>
           <select id="shopSortSelect" class="topbar-select" title="Sort Hardware Catalog">
             <option value="default">Category (Grouped)</option>

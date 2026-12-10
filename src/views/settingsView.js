@@ -120,6 +120,18 @@
                   </label>
                 </div>
               </div>
+
+              <div class="settings-row" data-search="pin topbar navigation header auto hide bar">
+                <div class="settings-row-meta">
+                  <div class="settings-row-title">Pin Top Navigation Bar</div>
+                  <div class="settings-row-desc">Keep the top bar (Home, Parts Storage, Workbench, Settings) always visible instead of auto-hiding to the top edge.</div>
+                </div>
+                <div class="settings-row-control">
+                  <label class="toggle-row">
+                    <input id="setPinTopbar" type="checkbox" />
+                  </label>
+                </div>
+              </div>
             </section>
 
             <!-- THEME & BACKGROUNDS -->
@@ -372,7 +384,7 @@
               <div class="settings-row" data-search="localhost port server.py config 8123">
                 <div class="settings-row-meta">
                   <div class="settings-row-title">Localhost Server Port</div>
-                  <div id="setPortStatusNote" class="settings-row-desc">Saved to <code>./breadbox_data/server_config.json</code> for <code>server.py</code> &amp; <code>LAUNCH.bat</code> (restart server to bind a new port).</div>
+                  <div id="setPortStatusNote" class="settings-row-desc">Saved to <code>./breadbox_data/server_config.json</code> for <code>server.py</code> &amp; <code>_server.bat</code> (restart server to bind a new port).</div>
                 </div>
                 <div class="settings-row-control">
                   <div class="settings-port-wrap">

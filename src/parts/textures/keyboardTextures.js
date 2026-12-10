@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { roundRectPath } from '../helpers.js';
 
+let cachedRiiTextures = null;
+
 export function createRiiK06Textures() {
+  if (cachedRiiTextures) return cachedRiiTextures;
   const W = 1024;
   const H = 400;
 
@@ -293,9 +296,12 @@ export function createRiiK06Textures() {
   const colorTex = new THREE.CanvasTexture(colorCanvas);
   colorTex.colorSpace = THREE.SRGBColorSpace;
   colorTex.anisotropy = 4;
+  colorTex.userData.shared = true;
 
   const bumpTex = new THREE.CanvasTexture(bumpCanvas);
   bumpTex.anisotropy = 4;
+  bumpTex.userData.shared = true;
 
-  return { colorTex, bumpTex };
+  cachedRiiTextures = { colorTex, bumpTex };
+  return cachedRiiTextures;
 }

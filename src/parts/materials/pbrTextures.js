@@ -7,44 +7,61 @@ function hash2D(x, y, seed = 1337) {
 }
 
 export function heightCanvasToNormalTexture(heightCanvas, strength = 2.6, options = {}) {
-  const w = heightCanvas.width;
-  const h = heightCanvas.height;
-  const ctx = heightCanvas.getContext('2d');
+  const srcW = heightCanvas.width;
+  const srcH = heightCanvas.height;
+  const maxDim = options.maxDim ?? 768;
+  let w = srcW;
+  let h = srcH;
+  let sampleCanvas = heightCanvas;
+
+  if (Math.max(srcW, srcH) > maxDim) {
+    const scale = maxDim / Math.max(srcW, srcH);
+    w = Math.max(2, Math.round(srcW * scale));
+    h = Math.max(2, Math.round(srcH * scale));
+    sampleCanvas = document.createElement('canvas');
+    sampleCanvas.width = w;
+    sampleCanvas.height = h;
+    sampleCanvas.getContext('2d').drawImage(heightCanvas, 0, 0, w, h);
+  }
+
+  const ctx = sampleCanvas.getContext('2d');
   const src = ctx.getImageData(0, 0, w, h).data;
   const out = new Uint8Array(w * h * 4);
-
-  const sample = (x, y) => {
-    const cx = x < 0 ? 0 : x >= w ? w - 1 : x;
-    const cy = y < 0 ? 0 : y >= h ? h - 1 : y;
-    return src[(cy * w + cx) * 4] / 255.0;
-  };
+  const inv255 = 1 / 255.0;
+  const adjStrength = strength * (w / srcW);
 
   for (let y = 0; y < h; y++) {
+    const ym = (y > 0 ? y - 1 : 0) * w;
+    const yc = y * w;
+    const yp = (y < h - 1 ? y + 1 : h - 1) * w;
+
     for (let x = 0; x < w; x++) {
-      const tl = sample(x - 1, y - 1);
-      const t = sample(x, y - 1);
-      const tr = sample(x + 1, y - 1);
-      const l = sample(x - 1, y);
-      const r = sample(x + 1, y);
-      const bl = sample(x - 1, y + 1);
-      const b = sample(x, y + 1);
-      const br = sample(x + 1, y + 1);
+      const xm = x > 0 ? x - 1 : 0;
+      const xp = x < w - 1 ? x + 1 : w - 1;
 
-      const dX = (tr + 2 * r + br) - (tl + 2 * l + bl);
-      const dY = (bl + 2 * b + br) - (tl + 2 * t + tr);
+      const tl = src[(ym + xm) * 4] * inv255;
+      const t = src[(ym + x) * 4] * inv255;
+      const tr = src[(ym + xp) * 4] * inv255;
+      const l = src[(yc + xm) * 4] * inv255;
+      const r = src[(yc + xp) * 4] * inv255;
+      const bl = src[(yp + xm) * 4] * inv255;
+      const b = src[(yp + x) * 4] * inv255;
+      const br = src[(yp + xp) * 4] * inv255;
 
-      let nx = -dX * strength;
-      let ny = -dY * strength;
-      let nz = 1.0;
-      const invLen = 1.0 / Math.hypot(nx, ny, nz);
+      const dX = tr + 2 * r + br - (tl + 2 * l + bl);
+      const dY = bl + 2 * b + br - (tl + 2 * t + tr);
+
+      let nx = -dX * adjStrength;
+      let ny = -dY * adjStrength;
+      const invLen = 1.0 / Math.sqrt(nx * nx + ny * ny + 1.0);
       nx *= invLen;
       ny *= invLen;
-      nz *= invLen;
+      const nz = invLen;
 
-      const idx = (y * w + x) * 4;
-      out[idx] = Math.round((nx * 0.5 + 0.5) * 255);
-      out[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      out[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      const idx = (yc + x) * 4;
+      out[idx] = (nx * 0.5 + 0.5) * 255 + 0.5;
+      out[idx + 1] = (ny * 0.5 + 0.5) * 255 + 0.5;
+      out[idx + 2] = (nz * 0.5 + 0.5) * 255 + 0.5;
       out[idx + 3] = 255;
     }
   }

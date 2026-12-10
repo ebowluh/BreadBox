@@ -1,7 +1,14 @@
 // src/controllers/uiPanels.js
 import { appState } from '../core/state.js';
 import { undo, redo, recordHistory, syncHistoryButtons } from '../core/history.js';
-import { isReducedMotionActive } from '../core/settings.js';
+import {
+  isReducedMotionActive,
+  getSettings,
+  updateSettings,
+  KEYBIND_DEFINITIONS,
+  getActiveKeybind,
+  formatKeybindLabel,
+} from '../core/settings.js';
 import { CASE_CATALOG } from '../case/caseConfig.js';
 import { initCableInspectorPanel } from './cableInspectorPanel.js';
 import { initCaseSettingsPanel } from './caseSettingsPanel.js';
@@ -99,10 +106,15 @@ export function initUiPanels() {
   const topbarHoverHint = document.getElementById('topbarHoverHint');
   const leftDock = document.getElementById('left-dock');
   const rightDock = document.getElementById('right-dock');
-  const outlinerPane = document.getElementById('rightOutlinerPane');
-  const splitter = document.getElementById('rightDockSplitter');
-  const btnExpandLeft = document.getElementById('btnExpandLeft');
-  const btnExpandRight = document.getElementById('btnExpandRight');
+  const outlinerSlot = document.getElementById('rightOutlinerSlot');
+  const inspectorSlot = document.getElementById('rightInspectorSlot');
+  const rightDrawersSplitter = document.getElementById('rightDrawersSplitter');
+  const bottomDock = document.getElementById('vpBottomDock');
+  const viewportWrapEl = document.getElementById('viewport-wrap');
+  const btnPopoutLeft = document.getElementById('btnPopoutLeft');
+  const btnPopoutBottom = document.getElementById('btnPopoutBottom');
+  const btnPopoutOutliner = document.getElementById('btnPopoutOutliner');
+  const btnPopoutInspector = document.getElementById('btnPopoutInspector');
   const caseModalOverlay = document.getElementById('caseModalOverlay');
   const caseCatalogGrid = document.getElementById('caseCatalogGrid');
   const projectTitleInput = document.getElementById('projectTitleInput');
@@ -401,7 +413,7 @@ export function initUiPanels() {
 
   function scheduleTopbarHint(blinkCount = 2, delayMs = 950) {
     stopTopbarHint();
-    if (!topbarHoverHint || hasSeenTopbar || isTopbarOpen) return;
+    if (!topbarHoverHint || hasSeenTopbar || isTopbarOpen || getSettings().pinTopbar) return;
     hintDelayTimer = setTimeout(() => {
       hintDelayTimer = 0;
       if (hasSeenTopbar || appState.currentView !== 'home' || isTopbarBootLocked() || isTopbarOpen) {
@@ -419,6 +431,14 @@ export function initUiPanels() {
   });
 
   function setTopbarOpen(open) {
+    if (getSettings().pinTopbar && !isTopbarBootLocked()) {
+      hasSeenTopbar = true;
+      stopTopbarHint();
+      isTopbarOpen = false;
+      topbar?.classList.remove('is-topbar-open');
+      document.body.classList.remove('is-topbar-open');
+      return;
+    }
     const next = Boolean(open) && !isTopbarBootLocked();
     if (next) {
       hasSeenTopbar = true;
@@ -429,6 +449,44 @@ export function initUiPanels() {
     topbar?.classList.toggle('is-topbar-open', next);
     document.body.classList.toggle('is-topbar-open', next);
   }
+
+  function syncTopbarPinState() {
+    const pinned = Boolean(getSettings().pinTopbar);
+    const btnPin = document.getElementById('btnPinTopbar');
+    if (btnPin) {
+      btnPin.classList.toggle('active', pinned);
+      btnPin.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+      btnPin.title = pinned ? 'Top Bar Pinned (Click to Auto-Hide)' : 'Top Bar Auto-Hide (Click to Pin)';
+    }
+    if (pinned) {
+      cancelCloseDelay();
+      stopTopbarHint();
+      isTopbarOpen = false;
+      topbar?.classList.remove('is-topbar-open');
+      document.body.classList.remove('is-topbar-open');
+    }
+    requestAnimationFrame(() => actions.resizeViewport?.());
+  }
+
+  document.getElementById('btnPinTopbar')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const nextPinned = !Boolean(getSettings().pinTopbar);
+    updateSettings({ pinTopbar: nextPinned }, { immediate: true });
+    appState.settings = getSettings();
+    syncTopbarPinState();
+    actions.refreshSettingsPage?.();
+    actions.showNotification?.({
+      id: 'topbar-pin-toggle',
+      tone: 'neutral',
+      title: nextPinned ? 'Top Bar Pinned' : 'Top Bar Auto-Hide Enabled',
+      message: nextPinned
+        ? 'Navigation bar will stay docked at the top.'
+        : 'Move your cursor to the top edge anytime to reveal navigation.',
+      duration: 2400,
+    });
+  });
+
+  syncTopbarPinState();
 
   function scheduleTopbarClose(delayMs = CLOSE_DELAY_MS) {
     if (!isTopbarOpen || closeDelayTimer) return;
@@ -451,6 +509,11 @@ export function initUiPanels() {
         if (isTopbarBootLocked()) {
           cancelCloseDelay();
           setTopbarOpen(false);
+          return;
+        }
+
+        if (getSettings().pinTopbar) {
+          cancelCloseDelay();
           return;
         }
 
@@ -514,7 +577,9 @@ export function initUiPanels() {
 
     window.addEventListener('df:boot-step', (e) => {
       if (e?.detail?.step !== 'entered') return;
-      if (lastPointerY <= TOPBAR_NEAR_PX && !isTopbarBootLocked()) {
+      if (getSettings().pinTopbar) {
+        syncTopbarPinState();
+      } else if (lastPointerY <= TOPBAR_NEAR_PX && !isTopbarBootLocked()) {
         setTopbarOpen(true);
       } else if (!hasSeenTopbar) {
         scheduleTopbarHint(2, 950);
@@ -552,32 +617,126 @@ export function initUiPanels() {
     // Compatibility hook
   }
 
-  // Resizable Outliner / Inspector vertical splitter
-  if (splitter && rightDock && outlinerPane) {
-    let draggingSplit = false;
-    splitter.addEventListener('pointerdown', (e) => {
+  function syncLeftDrawerHandle() {
+    const leftOpen = !leftDock?.classList.contains('collapsed');
+    if (btnPopoutLeft) {
+      btnPopoutLeft.setAttribute('aria-expanded', leftOpen ? 'true' : 'false');
+      const arrow = btnPopoutLeft.querySelector('.popout-tab-arrow');
+      if (arrow) arrow.textContent = leftOpen ? '◀' : '▶';
+    }
+  }
+
+  function setLeftOpen(open = true, opts = {}) {
+    if (!leftDock) return;
+    leftDock.classList.toggle('collapsed', !open);
+    syncLeftDrawerHandle();
+    actions.resizeViewport?.();
+    if (!opts.skipSave) actions.scheduleSessionSave?.();
+  }
+
+  function syncBottomDockHandle() {
+    const bottomOpen = !bottomDock?.classList.contains('is-collapsed');
+    if (btnPopoutBottom) {
+      btnPopoutBottom.setAttribute('aria-expanded', bottomOpen ? 'true' : 'false');
+      const arrow = btnPopoutBottom.querySelector('.popout-tab-arrow');
+      if (arrow) arrow.textContent = bottomOpen ? '▼' : '▲';
+    }
+  }
+
+  function setBottomControlsOpen(open = true, opts = {}) {
+    if (!bottomDock) return;
+    bottomDock.classList.toggle('is-collapsed', !open);
+    syncBottomDockHandle();
+    if (!opts.skipSave) actions.scheduleSessionSave?.();
+  }
+
+  function applyRightDrawerLayout() {
+    if (!outlinerSlot || !inspectorSlot) return;
+    const outOpen = !outlinerSlot.classList.contains('is-collapsed');
+    const inspOpen = !inspectorSlot.classList.contains('is-collapsed');
+    const ratio = Math.max(0.22, Math.min(0.78, Number(appState.rightSplitRatio) || 0.5));
+
+    if (outOpen && inspOpen) {
+      rightDrawersSplitter?.classList.remove('hidden');
+      outlinerSlot.style.flex = `0 0 calc(${(ratio * 100).toFixed(2)}% - 5px)`;
+      inspectorSlot.style.flex = '1 1 0%';
+    } else if (outOpen && !inspOpen) {
+      rightDrawersSplitter?.classList.add('hidden');
+      outlinerSlot.style.flex = '1 1 0%';
+      inspectorSlot.style.flex = '0 0 132px';
+    } else if (!outOpen && inspOpen) {
+      rightDrawersSplitter?.classList.add('hidden');
+      outlinerSlot.style.flex = '0 0 152px';
+      inspectorSlot.style.flex = '1 1 0%';
+    } else {
+      rightDrawersSplitter?.classList.add('hidden');
+      outlinerSlot.style.flex = '0 0 152px';
+      inspectorSlot.style.flex = '0 0 132px';
+    }
+  }
+
+  function syncRightDrawerHandles() {
+    const outOpen = !outlinerSlot?.classList.contains('is-collapsed');
+    const inspOpen = !inspectorSlot?.classList.contains('is-collapsed');
+    viewportWrapEl?.classList.toggle('has-outliner-open', outOpen);
+    viewportWrapEl?.classList.toggle('has-inspector-open', inspOpen);
+    if (btnPopoutOutliner) {
+      btnPopoutOutliner.setAttribute('aria-expanded', outOpen ? 'true' : 'false');
+      const arrow = btnPopoutOutliner.querySelector('.popout-tab-arrow');
+      if (arrow) arrow.textContent = outOpen ? '▶' : '◀';
+    }
+    if (btnPopoutInspector) {
+      btnPopoutInspector.setAttribute('aria-expanded', inspOpen ? 'true' : 'false');
+      const arrow = btnPopoutInspector.querySelector('.popout-tab-arrow');
+      if (arrow) arrow.textContent = inspOpen ? '▶' : '◀';
+    }
+    applyRightDrawerLayout();
+  }
+
+  function setOutlinerOpen(open = true, opts = {}) {
+    if (!outlinerSlot) return;
+    outlinerSlot.classList.toggle('is-collapsed', !open);
+    syncRightDrawerHandles();
+    if (!opts.skipSave) actions.scheduleSessionSave?.();
+  }
+
+  function setInspectorOpen(open = true, opts = {}) {
+    if (!inspectorSlot) return;
+    inspectorSlot.classList.toggle('is-collapsed', !open);
+    syncRightDrawerHandles();
+    if (!opts.skipSave) actions.scheduleSessionSave?.();
+  }
+
+  if (rightDrawersSplitter && rightDock) {
+    let draggingRightSplit = false;
+    rightDrawersSplitter.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      draggingSplit = true;
-      splitter.classList.add('is-dragging');
-      splitter.setPointerCapture?.(e.pointerId);
+      draggingRightSplit = true;
+      rightDrawersSplitter.classList.add('is-dragging');
+      rightDrawersSplitter.setPointerCapture?.(e.pointerId);
       e.preventDefault();
     });
     window.addEventListener('pointermove', (e) => {
-      if (!draggingSplit) return;
-      const dockRect = rightDock.getBoundingClientRect();
-      const maxH = Math.max(180, dockRect.height * 0.68);
-      const nextH = Math.max(130, Math.min(maxH, e.clientY - dockRect.top));
-      outlinerPane.style.height = `${Math.round(nextH)}px`;
+      if (!draggingRightSplit) return;
+      const r = rightDock.getBoundingClientRect();
+      if (r.height <= 40) return;
+      const rawRatio = (e.clientY - r.top) / r.height;
+      appState.rightSplitRatio = Math.max(0.22, Math.min(0.78, rawRatio));
+      applyRightDrawerLayout();
     });
-    const endSplit = () => {
-      if (!draggingSplit) return;
-      draggingSplit = false;
-      splitter.classList.remove('is-dragging');
+    const endRightSplit = () => {
+      if (!draggingRightSplit) return;
+      draggingRightSplit = false;
+      rightDrawersSplitter.classList.remove('is-dragging');
       actions.scheduleSessionSave?.();
     };
-    window.addEventListener('pointerup', endSplit);
-    window.addEventListener('pointercancel', endSplit);
+    window.addEventListener('pointerup', endRightSplit);
+    window.addEventListener('pointercancel', endRightSplit);
   }
+
+  syncLeftDrawerHandle();
+  syncBottomDockHandle();
+  syncRightDrawerHandles();
 
   const VIEW_ORDER = { shop: 0, home: 1, workbench: 2, settings: 3 };
   const ALL_VIEWS = ['home', 'shop', 'workbench', 'settings'];
@@ -602,6 +761,7 @@ export function initUiPanels() {
       actions.hideHoverSpecs?.();
       actions.closeProjectsModal?.();
       closeCaseModal();
+      closeShortcutsModal();
       closeAppDialog(false);
     } catch (err) {
       console.warn('View cleanup warning:', err);
@@ -617,6 +777,7 @@ export function initUiPanels() {
     const isSettings = view === 'settings';
 
     topbar?.classList.toggle('is-home', isHome);
+    topbar?.classList.toggle('is-workbench', isWB);
     if (!isHome) {
       topbar?.classList.remove('is-boot-intro');
       stopTopbarHint();
@@ -719,10 +880,22 @@ export function initUiPanels() {
         actions.ensureThumbnailsStarted?.();
         actions.renderTrayUIs?.();
       } else if (isWB) {
+        appState.renderDirty = true;
+        actions.ensureThumbnailsStarted?.();
         actions.renderTrayUIs?.();
         actions.renderFavoritesUIs?.();
         actions.syncSceneSettingsUi?.();
-        actions.syncTransformQuickBar?.();
+        const popoutCountEl = document.getElementById('popoutOutlinerCount');
+    if (popoutCountEl) {
+      popoutCountEl.textContent = `${appState.placedParts.length}P·${cableManager.cables.length}C`;
+    }
+    const popoutInspBadge = document.getElementById('popoutInspectorBadge');
+    if (popoutInspBadge) {
+      const hasAnySel = Boolean(appState.selectedPart || appState.selectedParts.length > 0 || cableManager.selectedCableId);
+      popoutInspBadge.classList.toggle('hidden', !hasAnySel);
+    }
+
+    actions.syncTransformQuickBar?.();
         actions.syncPinnedBar?.();
         syncHistoryButtons();
         updateStatusBar();
@@ -764,38 +937,32 @@ export function initUiPanels() {
     }
   });
 
-  document.getElementById('btnCollapseLeft').addEventListener('click', () => {
-    leftDock.classList.add('collapsed');
-    btnExpandLeft.classList.remove('hidden');
-    actions.resizeViewport?.();
-    actions.scheduleSessionSave?.();
+  document.getElementById('btnCollapseLeft')?.addEventListener('click', () => {
+    setLeftOpen(false);
   });
-  btnExpandLeft.addEventListener('click', () => {
-    leftDock.classList.remove('collapsed');
-    btnExpandLeft.classList.add('hidden');
-    actions.resizeViewport?.();
-    actions.scheduleSessionSave?.();
+  btnPopoutLeft?.addEventListener('click', () => {
+    setLeftOpen(leftDock?.classList.contains('collapsed'));
+  });
+  btnPopoutBottom?.addEventListener('click', () => {
+    setBottomControlsOpen(bottomDock?.classList.contains('is-collapsed'));
   });
 
-  document.getElementById('btnCollapseRight').addEventListener('click', () => {
-    rightDock.classList.add('collapsed');
-    btnExpandRight.classList.remove('hidden');
-    actions.resizeViewport?.();
-    actions.scheduleSessionSave?.();
+  document.getElementById('btnCollapseRight')?.addEventListener('click', () => {
+    setOutlinerOpen(false);
   });
-  btnExpandRight.addEventListener('click', () => {
-    rightDock.classList.remove('collapsed');
-    btnExpandRight.classList.add('hidden');
-    actions.resizeViewport?.();
-    actions.scheduleSessionSave?.();
+  btnPopoutOutliner?.addEventListener('click', () => {
+    setOutlinerOpen(outlinerSlot?.classList.contains('is-collapsed'));
+  });
+  document.getElementById('btnCollapseInspectorDrawer')?.addEventListener('click', () => {
+    setInspectorOpen(false);
+  });
+  btnPopoutInspector?.addEventListener('click', () => {
+    setInspectorOpen(inspectorSlot?.classList.contains('is-collapsed'));
   });
 
-  function switchLeftTab(tabId) {
+  function switchLeftTab(tabId, opts = {}) {
     if (tabId === 'left-tab-outliner') {
-      rightDock.classList.remove('collapsed');
-      btnExpandRight.classList.add('hidden');
-      actions.resizeViewport?.();
-      actions.scheduleSessionSave?.();
+      setOutlinerOpen(true);
       return;
     }
     const targetTab = tabId === 'left-tab-favorites' ? 'left-tab-favorites' : 'left-tab-tray';
@@ -809,14 +976,52 @@ export function initUiPanels() {
     document.getElementById('left-tab-tray')?.classList.toggle('active', targetTab === 'left-tab-tray');
     document.getElementById('left-tab-favorites')?.classList.toggle('active', targetTab === 'left-tab-favorites');
 
-    leftDock.classList.remove('collapsed');
-    btnExpandLeft.classList.add('hidden');
-    actions.resizeViewport?.();
-    actions.scheduleSessionSave?.();
+    if (opts.openDrawer !== false) {
+      setLeftOpen(true, { skipSave: true });
+    }
+    if (!opts.skipSave) actions.scheduleSessionSave?.();
   }
 
   document.querySelectorAll('[data-left-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchLeftTab(btn.dataset.leftTab));
+  });
+
+  let activeSceneSub = 'env';
+  let activeToolsSub = 'fit';
+
+  function setSceneSubTab(subId) {
+    activeSceneSub = ['env', 'light', 'cam'].includes(subId) ? subId : 'env';
+    document.querySelectorAll('[data-scene-sub]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.sceneSub === activeSceneSub);
+    });
+    document.querySelectorAll('[data-scene-panel]').forEach((p) => {
+      p.classList.toggle('hidden', p.dataset.scenePanel !== activeSceneSub);
+    });
+  }
+
+  function setToolsSubTab(subId) {
+    activeToolsSub = ['fit', 'power', 'bom'].includes(subId) ? subId : 'fit';
+    document.querySelectorAll('[data-tools-sub]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.toolsSub === activeToolsSub);
+    });
+    document.querySelectorAll('[data-tools-panel]').forEach((p) => {
+      p.classList.toggle('hidden', p.dataset.toolsPanel !== activeToolsSub);
+    });
+  }
+
+  document.querySelectorAll('[data-scene-sub]').forEach((btn) => {
+    btn.addEventListener('click', () => setSceneSubTab(btn.dataset.sceneSub));
+  });
+  document.querySelectorAll('[data-tools-sub]').forEach((btn) => {
+    btn.addEventListener('click', () => setToolsSubTab(btn.dataset.toolsSub));
+  });
+
+  document.getElementById('btnEmptyPickCase')?.addEventListener('click', () => openCaseModal());
+  document.getElementById('btnEmptyGoScene')?.addEventListener('click', () => switchRightTab('inspector-scene'));
+  document.getElementById('btnEmptyGoCheck')?.addEventListener('click', () => {
+    switchRightTab('inspector-tools');
+    setToolsSubTab('fit');
+    actions.runFitCheck?.();
   });
 
   function syncRightPanelVisibility() {
@@ -830,10 +1035,26 @@ export function initUiPanels() {
     if (tab === 'inspector-cables' && !hasCable) {
       tab = 'inspector-selection';
       appState.activeRightTab = tab;
-      document.querySelectorAll('[data-right-tab]').forEach((b) => {
-        b.classList.toggle('active', b.dataset.rightTab === tab);
-      });
     }
+
+    const isSelectedGroup = tab === 'inspector-selection' || tab === 'inspector-hardware' || tab === 'inspector-cables';
+    document.getElementById('topTabSelected')?.classList.toggle('active', isSelectedGroup);
+    document.getElementById('topTabScene')?.classList.toggle('active', tab === 'inspector-scene');
+    document.getElementById('topTabTools')?.classList.toggle('active', tab === 'inspector-tools');
+
+    const topSelectedEl = document.getElementById('topTabSelected')?.querySelector('span');
+    if (topSelectedEl) {
+      topSelectedEl.textContent = hasCable ? 'Selected Cable' : hasPart ? 'Selected Part' : 'Selected';
+    }
+
+    const showSelectedSub = isSelectedGroup && Boolean(appState.selectedPart) && !hasMulti && !hasCable;
+    document.getElementById('selectedSubTabs')?.classList.toggle('hidden', !showSelectedSub);
+    document.getElementById('sceneSubTabs')?.classList.toggle('hidden', tab !== 'inspector-scene');
+    document.getElementById('toolsSubTabs')?.classList.toggle('hidden', tab !== 'inspector-tools');
+
+    document.querySelectorAll('#selectedSubTabs [data-right-tab]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.rightTab === tab);
+    });
 
     document
       .getElementById('inspectorPanel')
@@ -843,7 +1064,7 @@ export function initUiPanels() {
       ?.classList.toggle('hidden', tab !== 'inspector-selection' || !hasMulti);
     document
       .getElementById('selectionEmptyHint')
-      ?.classList.toggle('hidden', tab !== 'inspector-selection' || hasPart);
+      ?.classList.toggle('hidden', tab !== 'inspector-selection' || hasPart || hasCable);
 
     document
       .getElementById('hardwarePanel')
@@ -857,29 +1078,35 @@ export function initUiPanels() {
     document.getElementById('sceneInspectorContainer')?.classList.toggle('hidden', tab !== 'inspector-scene');
     document.getElementById('toolsInspectorContainer')?.classList.toggle('hidden', tab !== 'inspector-tools');
 
+    if (tab === 'inspector-scene') setSceneSubTab(activeSceneSub);
+    if (tab === 'inspector-tools') setToolsSubTab(activeToolsSub);
+
     actions.syncPinnedBar?.();
   }
 
-  function switchRightTab(tabId) {
+  function switchRightTab(tabId, opts = {}) {
     let resolved = tabId;
     if (resolved === 'inspector-case') {
       resolved = appState.activeCasePart ? 'inspector-hardware' : 'inspector-scene';
     }
+    if (resolved === 'inspector-selection' && cableManager.selectedCableId && !appState.selectedPart) {
+      resolved = 'inspector-cables';
+    }
     if (resolved === 'inspector-cables' && !cableManager.selectedCableId) {
       resolved = 'inspector-selection';
     }
+    if (opts.openDrawer !== false) {
+      setInspectorOpen(true, { skipSave: true });
+    }
     const changed = appState.activeRightTab !== resolved;
     appState.activeRightTab = resolved;
-    document.querySelectorAll('[data-right-tab]').forEach((b) => {
-      b.classList.toggle('active', b.dataset.rightTab === resolved);
-    });
     syncRightPanelVisibility();
     if (changed && inspectorScroll) {
       inspectorScroll.classList.remove('is-tab-in');
       void inspectorScroll.offsetWidth;
       inspectorScroll.classList.add('is-tab-in');
     }
-    actions.scheduleSessionSave?.();
+    if (!opts.skipSave) actions.scheduleSessionSave?.();
   }
 
   document.querySelectorAll('[data-right-tab]').forEach((btn) => {
@@ -911,6 +1138,31 @@ export function initUiPanels() {
     syncHistoryButtons();
   });
 
+  function syncEmptyQuickStart() {
+    const card = document.getElementById('wbEmptyQuickStart');
+    if (!card) return;
+    const isEmpty = appState.placedParts.length === 0 && !appState.cyberCase;
+    if (!isEmpty) {
+      appState.emptyQuickStartDismissed = false;
+    }
+    const shouldShow = isEmpty && !appState.emptyQuickStartDismissed;
+    card.classList.toggle('hidden', !shouldShow);
+  }
+
+  document.getElementById('btnQuickPickCase')?.addEventListener('click', () => {
+    openCaseModal();
+  });
+  document.getElementById('btnQuickOpenShop')?.addEventListener('click', () => {
+    setAppView('shop');
+  });
+  document.getElementById('btnQuickLoadExample')?.addEventListener('click', () => {
+    actions.loadExampleCyberdeck?.();
+  });
+  document.getElementById('btnDismissEmptyQuickStart')?.addEventListener('click', () => {
+    appState.emptyQuickStartDismissed = true;
+    syncEmptyQuickStart();
+  });
+
   function updateStatusBar() {
     const partsEl = document.getElementById('statusPartsCount');
     const cablesEl = document.getElementById('statusCablesCount');
@@ -939,8 +1191,19 @@ export function initUiPanels() {
       }
     }
 
+    const popoutCountEl = document.getElementById('popoutOutlinerCount');
+    if (popoutCountEl) {
+      popoutCountEl.textContent = `${appState.placedParts.length}P·${cableManager.cables.length}C`;
+    }
+    const popoutInspBadge = document.getElementById('popoutInspectorBadge');
+    if (popoutInspBadge) {
+      const hasAnySel = Boolean(appState.selectedPart || appState.selectedParts.length > 0 || cableManager.selectedCableId);
+      popoutInspBadge.classList.toggle('hidden', !hasAnySel);
+    }
+
     actions.syncTransformQuickBar?.();
     actions.syncPinnedBar?.();
+    syncEmptyQuickStart();
     syncHistoryButtons();
     syncTopbarContext();
     actions.scheduleSessionSave?.();
@@ -1013,11 +1276,103 @@ export function initUiPanels() {
 
   document.getElementById('btnOutlinerAddCase')?.addEventListener('click', openCaseModal);
 
+  // --- SHORTCUTS & QUICK TIPS MODAL ---
+  const shortcutsModalOverlay = document.getElementById('shortcutsModalOverlay');
+  const shortcutsModalBody = document.getElementById('shortcutsModalBody');
+
+  function renderShortcutsModal() {
+    if (!shortcutsModalBody) return;
+    const esc = (s) =>
+      String(s ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const mouseRows = [
+      ['Left Click', 'Select part, cable, or click a port to wire'],
+      ['Shift + Click', 'Multi-select parts to move or align together'],
+      ['Right Click', 'Context menu (Snap, Duplicate, Delete, Wiring)'],
+      ['Middle / LMB Drag', 'Orbit camera around build (Alt+Drag / Scroll zoom)'],
+      ['Right Drag + WASD', 'Quick Fly navigation without toggling Fly mode'],
+      ['1 – 6 Keys', 'Pick DuPont jumper wire color during wiring'],
+      ['?', 'Open this Shortcuts & Quick Guide modal'],
+    ];
+
+    const groups = new Map();
+    KEYBIND_DEFINITIONS.forEach((def) => {
+      if (!groups.has(def.group)) groups.set(def.group, []);
+      groups.get(def.group).push(def);
+    });
+
+    const sectionsHtml = [
+      `<section class="shortcuts-group">
+        <h3>Mouse &amp; 3D Navigation</h3>
+        <div class="shortcuts-grid">
+          ${mouseRows
+            .map(
+              ([k, d]) =>
+                `<div class="shortcut-item"><kbd>${esc(k)}</kbd><span>${esc(d)}</span></div>`
+            )
+            .join('')}
+        </div>
+      </section>`,
+    ];
+
+    for (const [groupName, defs] of groups.entries()) {
+      sectionsHtml.push(`
+        <section class="shortcuts-group">
+          <h3>${esc(groupName)}</h3>
+          <div class="shortcuts-grid">
+            ${defs
+              .map(
+                (def) =>
+                  `<div class="shortcut-item"><kbd>${esc(formatKeybindLabel(getActiveKeybind(def.id)))}</kbd><span>${esc(def.label)}</span></div>`
+              )
+              .join('')}
+          </div>
+        </section>
+      `);
+    }
+
+    shortcutsModalBody.innerHTML = sectionsHtml.join('');
+  }
+
+  function openShortcutsModal() {
+    if (!shortcutsModalOverlay) return;
+    renderShortcutsModal();
+    shortcutsModalOverlay.classList.remove('hidden');
+  }
+
+  function closeShortcutsModal() {
+    shortcutsModalOverlay?.classList.add('hidden');
+  }
+
+  document.getElementById('btnWorkbenchShortcuts')?.addEventListener('click', openShortcutsModal);
+  document.getElementById('btnCloseShortcutsModal')?.addEventListener('click', closeShortcutsModal);
+  document.getElementById('btnShortcutsDone')?.addEventListener('click', closeShortcutsModal);
+  document.getElementById('btnShortcutsOpenSettings')?.addEventListener('click', () => {
+    closeShortcutsModal();
+    setAppView('settings');
+  });
+  shortcutsModalOverlay?.addEventListener('click', (e) => {
+    if (e.target === shortcutsModalOverlay) closeShortcutsModal();
+  });
+
   Object.assign(actions, {
     setAppView,
     setTopbarOpen,
+    syncTopbarPinState,
+    openShortcutsModal,
+    closeShortcutsModal,
     switchLeftTab,
     switchRightTab,
+    setLeftOpen,
+    setBottomControlsOpen,
+    setOutlinerOpen,
+    setInspectorOpen,
+    applyRightDrawerLayout,
+    setSceneSubTab,
+    setToolsSubTab,
     switchSidebarTab,
     syncRightPanelVisibility,
     syncTopbarContext,

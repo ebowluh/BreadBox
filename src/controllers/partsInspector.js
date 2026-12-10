@@ -51,11 +51,44 @@ export function initPartsInspector() {
   const multiCountBadge = document.getElementById('multiSelectCountBadge');
   const multiChipsEl = document.getElementById('multiSelectChips');
 
+  function syncViewportHud() {
+    const hudSnapBtn = document.getElementById('hudSnapBtn');
+    const hudSpaceBtn = document.getElementById('hudSpaceBtn');
+    const modeHintEl = document.getElementById('statusModeHint');
+
+    if (hudSnapBtn) {
+      const val = String(gizmoSnapSelect?.value ?? '1');
+      const snapTxt = val === '0' ? 'Snap: Off' : `Snap: ${val}mm`;
+      hudSnapBtn.textContent = snapTxt;
+      hudSnapBtn.classList.toggle('is-accent', val !== '0');
+    }
+
+    if (hudSpaceBtn) {
+      const space = gizmoSpaceSelect?.value === 'world' ? 'World' : 'Local';
+      hudSpaceBtn.textContent = space;
+    }
+
+    if (modeHintEl) {
+      let msg = 'Click part or port to interact · Shift+Click multi-select · Right-click for menu';
+      if (appState.holeMode) {
+        msg = 'Cut Hole Mode: Drag a rectangle on an acrylic panel or case wall (Shift = square · Esc to exit)';
+      } else if (appState.measureMode) {
+        msg = 'Measure Mode: Click two points in 3D to measure distance (Esc to exit)';
+      } else if (appState.cameraMode === 'fly') {
+        msg = 'Fly Mode: WASD to move · E/Q up/down · Shift boost · Drag to look (F or Esc to exit)';
+      } else if (transformControls.getMode?.() === 'rotate') {
+        msg = 'Rotate Mode: Drag colored rings to rotate · Click any port to wire · Esc to deselect';
+      }
+      modeHintEl.textContent = msg;
+    }
+  }
+
   function syncTransformQuickBar() {
     const canResetSingle = Boolean(
       appState.selectedPart && !appState.selectedPart.isLocked && !appState.selectedPart.dims?.bbMount
     );
     if (btnResetRotation) btnResetRotation.disabled = !canResetSingle;
+    syncViewportHud();
     actions.syncPinnedBar?.();
   }
 
@@ -70,6 +103,7 @@ export function initPartsInspector() {
       transformControls.setTranslationSnap(null);
       transformControls.setRotationSnap(null);
     }
+    syncViewportHud();
     actions.syncPinnedBar?.();
   }
 
@@ -79,6 +113,22 @@ export function initPartsInspector() {
     transformControls.setSpace(next);
     syncTransformQuickBar();
   }
+
+  const SNAP_CYCLE = ['1', '2.54', '5', '0'];
+  document.getElementById('hudSnapBtn')?.addEventListener('click', () => {
+    const cur = String(gizmoSnapSelect?.value ?? '1');
+    const idx = SNAP_CYCLE.indexOf(cur);
+    const next = SNAP_CYCLE[(idx + 1) % SNAP_CYCLE.length];
+    applyGizmoSnap(next);
+    actions.scheduleSessionSave?.();
+  });
+  document.getElementById('hudSpaceBtn')?.addEventListener('click', () => {
+    toggleGizmoSpace();
+    actions.scheduleSessionSave?.();
+  });
+  document.getElementById('hudHelpBtn')?.addEventListener('click', () => {
+    actions.openShortcutsModal?.();
+  });
 
   function resetSelectedRotation() {
     if (appState.selectedParts.length > 1) {
@@ -139,22 +189,36 @@ export function initPartsInspector() {
     }
   }
 
+  function getDedicatedConnectorsAndGpio(part) {
+    const allNonBb = (part?.ports || []).filter((pt) => !pt.id.startsWith('bb_'));
+    const dupontCount = allNonBb.filter(
+      (pt) => pt.mesh?.userData?.portKind === 'dupont' || /^gpio_|^pin_/i.test(pt.id)
+    ).length;
+    const hideGpioPins = dupontCount > 4;
+    const connectors = hideGpioPins
+      ? allNonBb.filter(
+          (pt) => pt.mesh?.userData?.portKind !== 'dupont' && !/^gpio_|^pin_/i.test(pt.id)
+        )
+      : allNonBb;
+    return { connectors, dupontCount: hideGpioPins ? dupontCount : 0 };
+  }
+
   function renderPartPortsSummary(part) {
     const listEl = document.getElementById('partPortsList');
     const countEl = document.getElementById('partPortsCount');
     const sectionEl = document.getElementById('partPortsSection');
     if (!listEl || !sectionEl) return;
 
-    const ports = (part.ports || []).filter((pt) => !pt.id.startsWith('bb_'));
-    if (countEl) countEl.textContent = ports.length;
+    const { connectors, dupontCount } = getDedicatedConnectorsAndGpio(part);
+    if (countEl) countEl.textContent = connectors.length;
     listEl.innerHTML = '';
 
-    if (ports.length === 0) {
+    if (connectors.length === 0 && dupontCount === 0) {
       listEl.innerHTML = '<div class="empty-msg">No electrical ports on this part.</div>';
       return;
     }
 
-    ports.forEach((pt) => {
+    connectors.forEach((pt) => {
       const rawLabel = pt.mesh?.userData?.portLabel || pt.id;
       const shortLabel = rawLabel.includes(':') ? rawLabel.split(':').slice(1).join(':').trim() : rawLabel;
       const kind = pt.mesh?.userData?.portKind || 'generic';
@@ -172,13 +236,20 @@ export function initPartsInspector() {
       `;
       listEl.appendChild(row);
     });
+
+    if (dupontCount > 0) {
+      const note = document.createElement('div');
+      note.className = 'empty-msg';
+      note.style.padding = '4px 2px 0';
+      note.textContent = `+ ${dupontCount} GPIO / header pins (click pins directly in 3D to wire)`;
+      listEl.appendChild(note);
+    }
   }
 
   function renderComputeGpioControls(part) {
     const box = document.getElementById('computePowerHelpers');
     const statusEl = document.getElementById('computePowerStatusText');
-    const listEl = document.getElementById('computeGpioList');
-    if (!box || !statusEl || !listEl) return;
+    if (!box || !statusEl) return;
 
     const isCompute = COMPUTE_BOARD_TYPES.has(part.type);
     box.classList.toggle('hidden', !isCompute);
@@ -196,37 +267,6 @@ export function initPartsInspector() {
     } else {
       statusEl.textContent = 'Unpowered (Connect 5V + GND)';
     }
-
-    listEl.innerHTML = '';
-    const gpioPorts = (part.ports || []).filter((pt) => {
-      const sig = String(pt.pinMeta?.signal || '').toUpperCase();
-      const idLow = pt.id.toLowerCase();
-      if (sig === 'GND' || sig === 'VCC_5V' || sig === 'VCC_3V3' || sig === 'USB_POWER_DATA') return false;
-      return idLow.startsWith('gpio_') || sig.includes('GPIO') || sig.includes('UART') || sig.includes('PWM');
-    });
-
-    if (gpioPorts.length === 0) {
-      listEl.innerHTML = '<div class="empty-msg">No toggleable GPIO pins.</div>';
-      return;
-    }
-
-    const highMap = part.dims.gpioHighPorts || {};
-    gpioPorts.slice(0, 10).forEach((pt) => {
-      const isHigh = Boolean(highMap[pt.id]);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `chip-btn ${isHigh ? 'btn-sage' : ''}`;
-      btn.textContent = `${pt.label.replace(/^GPIO\s*/i, '')}: ${isHigh ? '3.3V' : 'LOW'}`;
-      btn.title = 'Toggle 3.3V Digital Output on this pin';
-      btn.addEventListener('click', () => {
-        if (!part.dims.gpioHighPorts) part.dims.gpioHighPorts = {};
-        part.dims.gpioHighPorts[pt.id] = !isHigh;
-        appState.simDirty = true;
-        renderComputeGpioControls(part);
-        recordHistory();
-      });
-      listEl.appendChild(btn);
-    });
   }
 
   function updateSimTelemetryUi() {
@@ -247,6 +287,14 @@ export function initPartsInspector() {
     }
     if (btnResetAll) {
       btnResetAll.disabled = !res || res.friedCount === 0;
+    }
+
+    const faultBadge = document.getElementById('toolsFaultBadge');
+    if (faultBadge) {
+      const totalFaults = appState.simPowerEnabled && res ? res.friedCount + res.brownoutCount : 0;
+      faultBadge.textContent = String(totalFaults);
+      faultBadge.classList.toggle('hidden', totalFaults === 0);
+      faultBadge.classList.toggle('is-warn', Boolean(res && res.friedCount === 0 && res.brownoutCount > 0));
     }
 
     const part = appState.selectedPart;
@@ -307,7 +355,7 @@ export function initPartsInspector() {
     if (part.type === 'dongle' || part.type === 'alfa') return 'Direct USB Plug-In Options';
     if (part.type === 'standoff') return 'Standoff Height Presets';
     if (part.type === 'circle') return 'Circle Color & Diameter';
-    if (COMPUTE_BOARD_TYPES.has(part.type)) return 'Board Power & GPIO Outputs';
+    if (COMPUTE_BOARD_TYPES.has(part.type)) return 'Board Power Status';
     return null;
   }
 
@@ -346,6 +394,7 @@ export function initPartsInspector() {
 
     if (!part) {
       hwDot?.classList.add('hidden');
+      document.getElementById('subTabPortsCount')?.classList.add('hidden');
       updateSimTelemetryUi();
       return;
     }
@@ -355,6 +404,24 @@ export function initPartsInspector() {
     const hasCase = Boolean(appState.cyberCase);
 
     document.getElementById('partLockedBadge')?.classList.toggle('hidden', !isLocked);
+
+    const btnHide = document.getElementById('btnInspToggleHide');
+    if (btnHide) {
+      btnHide.textContent = part.isHidden ? 'Show' : 'Hide';
+      btnHide.classList.toggle('active', Boolean(part.isHidden));
+    }
+    const btnLock = document.getElementById('btnInspToggleLock');
+    if (btnLock) {
+      btnLock.textContent = isLocked ? 'Unlock' : 'Lock';
+      btnLock.classList.toggle('active', isLocked);
+    }
+
+    const portsSubBadge = document.getElementById('subTabPortsCount');
+    if (portsSubBadge) {
+      const { connectors } = getDedicatedConnectorsAndGpio(part);
+      portsSubBadge.textContent = String(connectors.length);
+      portsSubBadge.classList.toggle('hidden', connectors.length === 0);
+    }
 
     const typeBadge = document.getElementById('partTypeBadge');
     if (typeBadge) {
@@ -768,6 +835,33 @@ export function initPartsInspector() {
     actions.focusCameraOnSelection?.();
   });
 
+  document.getElementById('btnInspToggleHide')?.addEventListener('click', () => {
+    const part = appState.selectedPart;
+    if (!part) return;
+    part.isHidden = !part.isHidden;
+    part.visualGroup.visible = !part.isHidden;
+    if (part.isHidden) {
+      part.ports.forEach((pt) => {
+        if (pt.mesh) pt.mesh.visible = false;
+      });
+      transformControls.detach();
+    } else {
+      actions.refreshPortVisuals?.();
+      actions.selectPart(part);
+    }
+    actions.renderPartsList();
+    updateInspectorValues();
+    appState.renderDirty = true;
+  });
+
+  document.getElementById('btnInspToggleLock')?.addEventListener('click', () => {
+    const part = appState.selectedPart;
+    if (!part) return;
+    part.isLocked = !part.isLocked;
+    actions.selectPart(part);
+    appState.renderDirty = true;
+  });
+
   document.getElementById('btnRailTranslate')?.addEventListener('click', () => actions.setGizmoMode('translate'));
   document.getElementById('btnRailRotate')?.addEventListener('click', () => actions.setGizmoMode('rotate'));
 
@@ -837,6 +931,7 @@ export function initPartsInspector() {
     updateInspectorValues,
     updateSimTelemetryUi,
     syncTransformQuickBar,
+    syncViewportHud,
     applyGizmoSnap,
     resetSelectedRotation,
     toggleGizmoSpace,

@@ -2,12 +2,24 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { PART_CATALOG } from '../parts/index.js';
 import { PartInstance } from '../parts/PartInstance.js';
+import { appState } from './state.js';
 
 const thumbnailCache = new Map();
+const priorityTypes = [];
 let generationPromise = null;
 
 export function getPartThumbnail(type) {
   return thumbnailCache.get(type) || null;
+}
+
+export function prioritizePartThumbnails(types = []) {
+  for (let i = types.length - 1; i >= 0; i--) {
+    const t = types[i];
+    if (!t || thumbnailCache.has(t)) continue;
+    const idx = priorityTypes.indexOf(t);
+    if (idx !== -1) priorityTypes.splice(idx, 1);
+    priorityTypes.unshift(t);
+  }
 }
 
 function canvasToPngUrl(canvas) {
@@ -26,19 +38,50 @@ function canvasToPngUrl(canvas) {
 }
 
 function yieldForUiFrame() {
-  const isShopActive = document.getElementById('view-shop')?.classList.contains('active');
-  if (isShopActive) {
-    return new Promise((r) => setTimeout(r, 0));
+  if (document.hidden) {
+    return new Promise((resolve) => {
+      const onVis = () => {
+        if (!document.hidden) {
+          document.removeEventListener('visibilitychange', onVis);
+          resolve();
+        }
+      };
+      document.addEventListener('visibilitychange', onVis);
+    });
   }
-  return new Promise((r) => setTimeout(r, 22));
+  const isShopActive = appState.currentView === 'shop';
+  if (isShopActive) {
+    return new Promise((r) => requestAnimationFrame(() => r()));
+  }
+  // When prioritized Workbench Tray/Favorites thumbnails are pending, render them promptly
+  if (priorityTypes.length > 0) {
+    return new Promise((r) => setTimeout(r, 20));
+  }
+  // Otherwise back off smoothly while user works in 3D
+  return new Promise((r) => setTimeout(r, 90));
+}
+
+function nextPendingCatalogItem(remainingQueue) {
+  while (priorityTypes.length > 0) {
+    const t = priorityTypes.shift();
+    if (t && !thumbnailCache.has(t)) {
+      const hit = PART_CATALOG.find((p) => p.type === t);
+      if (hit) return hit;
+    }
+  }
+  while (remainingQueue.length > 0) {
+    const item = remainingQueue.shift();
+    if (item && !thumbnailCache.has(item.type)) return item;
+  }
+  return null;
 }
 
 export async function generateAllPartThumbnails(onThumbnailReady = null) {
   if (generationPromise) return generationPromise;
 
   generationPromise = (async () => {
-    const W = 320;
-    const H = 224;
+    const W = 256;
+    const H = 180;
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -70,8 +113,12 @@ export async function generateAllPartThumbnails(onThumbnailReady = null) {
     const camRight = new THREE.Vector3().crossVectors(worldUp, viewDir).normalize();
     const camUp = new THREE.Vector3().crossVectors(viewDir, camRight).normalize();
 
-    for (const item of PART_CATALOG) {
-      if (thumbnailCache.has(item.type)) continue;
+    const remainingQueue = [...PART_CATALOG];
+    let item;
+    while ((item = nextPendingCatalogItem(remainingQueue)) !== null) {
+      if (appState.transformControls?.dragging || document.hidden) {
+        await new Promise((r) => setTimeout(r, 140));
+      }
 
       const part = new PartInstance({
         id: `thumb_${item.type}`,

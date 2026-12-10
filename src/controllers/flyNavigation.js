@@ -104,7 +104,9 @@ export function createFlyNavigation() {
     if (_move.lengthSq() > 0) {
       _move.normalize().multiplyScalar(speed);
       camera.position.add(_move);
+      return true;
     }
+    return false;
   }
 
   function snapCameraToView(pos, target) {
@@ -112,6 +114,7 @@ export function createFlyNavigation() {
     orbitControls.target.set(...target);
     camera.lookAt(...target);
     flyEuler.setFromQuaternion(camera.quaternion, 'YXZ');
+    appState.renderDirty = true;
   }
 
   document.getElementById('btnCamIso').addEventListener('click', () => {
@@ -170,6 +173,7 @@ export function createFlyNavigation() {
         flyEuler.y -= dx * sens;
         flyEuler.x = Math.max(-1.48, Math.min(1.48, flyEuler.x - dy * sens));
         camera.quaternion.setFromEuler(flyEuler);
+        appState.renderDirty = true;
       }
       renderer.domElement.style.cursor = 'grabbing';
       return true;

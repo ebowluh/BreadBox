@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { roundRectPath } from '../helpers.js';
 
+let cachedKaliTex = null;
+
 export function createKaliScreenTexture() {
+  if (cachedKaliTex) return cachedKaliTex;
   const W = 800;
   const H = 480;
   const canvas = document.createElement('canvas');
@@ -232,6 +235,8 @@ export function createKaliScreenTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  tex.userData.shared = true;
+  cachedKaliTex = tex;
   return tex;
 }
 
@@ -339,5 +344,7 @@ export function createLcdBackPcbTexture() {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
+  tex.userData.shared = true;
+  cachedKaliTex = tex;
   return tex;
 }

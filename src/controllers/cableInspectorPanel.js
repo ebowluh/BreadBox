@@ -138,6 +138,8 @@ export function initCableInspectorPanel() {
   function renderCablesList() {
     const list = document.getElementById('cablesList');
     document.getElementById('cableCount').textContent = cableManager.cables.length;
+    const cablesTabCount = document.getElementById('outlinerCablesTabCount');
+    if (cablesTabCount) cablesTabCount.textContent = cableManager.cables.length;
     list.innerHTML = '';
 
     const q = (outlinerSearchInput?.value || '').trim().toLowerCase();

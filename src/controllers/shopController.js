@@ -1,9 +1,46 @@
 import { appState } from '../core/state.js';
 import { getCachedAppData, scheduleAppDataWrite } from '../core/appData.js';
 import { PART_CATEGORIES, PART_CATALOG, CATEGORY_PASTELS } from '../parts/index.js';
-import { generateAllPartThumbnails, getPartThumbnail } from '../core/partThumbnails.js';
+import { generateAllPartThumbnails, getPartThumbnail, prioritizePartThumbnails } from '../core/partThumbnails.js';
 import { createShopInspector } from './shopInspector.js';
 import { createShopTray } from './shopTray.js';
+
+const SEARCH_ALIASES = {
+  rpi: ['raspberry pi', 'pi 4', 'pi 5', 'pi4', 'pi5'],
+  raspi: ['raspberry pi', 'pi 4', 'pi 5'],
+  sbc: ['raspberry pi', 'pi4', 'pi5', 'compute'],
+  batt: ['battery', 'power bank', 'aa', 'holder', 'lipo', 'bz-717'],
+  lipo: ['battery', 'power bank', 'bz-717'],
+  screen: ['display', 'lcd', 'oled', 'touchscreen', 'cyd'],
+  tft: ['display', 'lcd', 'cyd', 'touch'],
+  wifi: ['esp32', 'pico w', 'picow', 'alfa', 'wireless'],
+  btn: ['switch', 'tact', 'button', 'rocker'],
+  button: ['switch', 'tact', 'tactile', 'rocker'],
+  pot: ['potentiometer', 'trim', 'knob', 'volpod'],
+  knob: ['potentiometer', 'volpod', 'volume'],
+  ant: ['antenna', 'sma', '2.4ghz'],
+  rf: ['antenna', 'nrf24', 'adf4351', 'wireless'],
+  res: ['resistor', 'ohm'],
+  cap: ['capacitor', 'ceramic'],
+  bb: ['breadboard', '2.54mm'],
+};
+
+function matchesPartSearch(item, rawQuery) {
+  if (!rawQuery) return true;
+  const tokens = rawQuery.toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+
+  const specStr = Object.entries(item.specs || {})
+    .map(([k, v]) => `${k} ${v}`)
+    .join(' ');
+  const haystack = `${item.type} ${item.label} ${item.defaultName} ${item.category} ${item.mountBadge} ${item.desc || ''} ${specStr}`.toLowerCase();
+
+  return tokens.every((tok) => {
+    if (haystack.includes(tok)) return true;
+    const aliases = SEARCH_ALIASES[tok];
+    return Array.isArray(aliases) && aliases.some((a) => haystack.includes(a));
+  });
+}
 
 function loadSavedFavorites() {
   const validTypes = new Set(PART_CATALOG.map((p) => p.type));
@@ -26,6 +63,10 @@ function saveFavorites(list) {
   scheduleAppDataWrite('preferences', { ...prev, favoriteParts: list }, 120);
 }
 
+export function traySvg(size = 12) {
+  return `<svg viewBox="0 0 14 14" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.2h10l-.8 6H2.8z" /><path d="M4.5 5.2V3.8a2.5 2.5 0 0 1 5 0v1.4" /></svg>`;
+}
+
 export function starSvg(filled = false, size = 13) {
   return `<svg viewBox="0 0 14 14" width="${size}" height="${size}" fill="${filled ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" aria-hidden="true"><path d="M7 1.2l1.75 3.55 3.92.57-2.84 2.76.67 3.91L7 10.14 3.5 11.99l.67-3.91-2.84-2.76 3.92-.57z" /></svg>`;
 }
@@ -42,7 +83,6 @@ export function initShopController() {
   appState.favoriteParts = loadSavedFavorites();
 
   const ctx = {
-    activeQuickFilter: 'all',
     sortBy: 'default',
     inspectedType: PART_CATALOG[0]?.type || null,
     lastAddedTrayType: null,
@@ -62,7 +102,6 @@ export function initShopController() {
     },
   };
 
-  appState.shopQuickFilter = ctx.activeQuickFilter;
   appState.shopSortBy = ctx.sortBy;
   appState.shopInspectedType = ctx.inspectedType;
 
@@ -130,35 +169,31 @@ export function initShopController() {
     return (Number(d.w) || 0) * (Number(d.d) || 0) * (Number(d.h) || 0);
   }
 
-  function matchesQuickFilter(item) {
-    if (ctx.activeQuickFilter === 'tray') return ctx.isInTray(item.type);
-    if (ctx.activeQuickFilter === 'breadboard') return Boolean(item.breadboardReady);
-    if (ctx.activeQuickFilter === 'mountable') return Boolean(item.mountable);
-    if (ctx.activeQuickFilter === 'usb_power') return Boolean(item.usbPower);
-    return true;
-  }
-
   function renderDepartments() {
     shopCategoryList.innerHTML = '';
 
     const bins = [
-      { id: 'All', label: 'All', count: PART_CATALOG.length, isFav: false },
-      { id: 'Favorites', label: 'Favorites', count: appState.favoriteParts.length, isFav: true },
+      { id: 'All', label: 'All', count: PART_CATALOG.length, isFav: false, isTray: false },
+      { id: 'Tray', label: 'Tray', count: appState.trayItems.length, isFav: false, isTray: true },
+      { id: 'Favorites', label: 'Favorites', count: appState.favoriteParts.length, isFav: true, isTray: false },
       ...PART_CATEGORIES.slice(1).map((cat) => ({
         id: cat,
         label: cat,
         count: PART_CATALOG.filter((p) => p.category === cat).length,
         isFav: false,
+        isTray: false,
       })),
     ];
 
     bins.forEach((bin) => {
       const pastel = CATEGORY_PASTELS[bin.id] || '#d8c48a';
       const btn = document.createElement('button');
-      btn.className = `shop-cat-btn ${bin.isFav ? 'is-favorites-bin' : ''} ${appState.activePartCategory === bin.id ? 'active' : ''}`;
+      btn.className = `shop-cat-btn ${bin.isTray ? 'is-tray-bin' : ''} ${bin.isFav ? 'is-favorites-bin' : ''} ${appState.activePartCategory === bin.id ? 'active' : ''}`;
       const indicatorHtml = bin.isFav
         ? `<span class="shop-cat-star">${starSvg(true, 11)}</span>`
-        : `<span class="shop-cat-swatch" style="background:${pastel};"></span>`;
+        : bin.isTray
+          ? `<span class="shop-cat-tray">${traySvg(11)}</span>`
+          : `<span class="shop-cat-swatch" style="background:${pastel};"></span>`;
 
       btn.innerHTML = `
         <span class="shop-cat-label">
@@ -254,7 +289,7 @@ export function initShopController() {
       document.querySelectorAll('.shop-card').forEach((c) => {
         c.classList.toggle('is-selected', c.dataset.partType === item.type);
       });
-      if (ctx.isInTray(item.type) && ctx.activeQuickFilter === 'tray') {
+      if (ctx.isInTray(item.type) && appState.activePartCategory === 'Tray') {
         card.classList.add('is-removing');
         setTimeout(() => {
           ctx.removeFromTray(item.type);
@@ -301,18 +336,13 @@ export function initShopController() {
       const matchesCat =
         cat === 'All'
           ? true
-          : cat === 'Favorites'
-            ? ctx.isFavorite(item.type)
-            : item.category === cat;
-      const matchesQuick = matchesQuickFilter(item);
-      const matchesSearch =
-        !q ||
-        item.label.toLowerCase().includes(q) ||
-        item.defaultName.toLowerCase().includes(q) ||
-        item.mountBadge.toLowerCase().includes(q) ||
-        (item.desc && item.desc.toLowerCase().includes(q)) ||
-        Object.values(item.specs || {}).some((v) => String(v).toLowerCase().includes(q));
-      return matchesCat && matchesQuick && matchesSearch;
+          : cat === 'Tray'
+            ? ctx.isInTray(item.type)
+            : cat === 'Favorites'
+              ? ctx.isFavorite(item.type)
+              : item.category === cat;
+      const matchesSearch = matchesPartSearch(item, q);
+      return matchesCat && matchesSearch;
     });
 
     if (ctx.sortBy === 'name') {
@@ -335,12 +365,27 @@ export function initShopController() {
     }
 
     if (filtered.length === 0) {
-      if (cat === 'Favorites' && appState.favoriteParts.length === 0) {
+      if (cat === 'Favorites' && appState.favoriteParts.length === 0 && !q) {
         shopCatalogContainer.innerHTML =
           '<div class="empty-msg">No favorite parts yet. Click the star icon on any part card to pin it here.</div>';
-      } else {
+      } else if (cat === 'Tray' && appState.trayItems.length === 0 && !q) {
         shopCatalogContainer.innerHTML =
-          '<div class="empty-msg">No stored components match your active filters or search.</div>';
+          '<div class="empty-msg">Your Parts Tray is empty. Click <strong>Add to Tray</strong> on any part card to stage it here.</div>';
+      } else {
+        shopCatalogContainer.innerHTML = `
+          <div class="shop-empty-reset">
+            <div class="empty-msg" style="padding:0;">No stored components match your search.</div>
+            <button id="btnResetShopFilters" class="btn btn-sand" type="button" style="flex:0 0 auto;">Reset Search &amp; Bin</button>
+          </div>
+        `;
+        document.getElementById('btnResetShopFilters')?.addEventListener('click', () => {
+          appState.activePartCategory = 'All';
+          appState.partSearchQuery = '';
+          if (partSearchInput) partSearchInput.value = '';
+          renderDepartments();
+          renderShopGrid('fade');
+          actions.scheduleSessionSave?.();
+        });
       }
       return;
     }
@@ -355,7 +400,7 @@ export function initShopController() {
         }
       });
     } else {
-      const heading =
+    const heading =
         cat !== 'All'
           ? cat
           : ctx.sortBy === 'name'
@@ -366,6 +411,8 @@ export function initShopController() {
       const accent = CATEGORY_PASTELS[cat] || '#d8c48a';
       appendGroupSection(heading, accent, filtered, animMode, 0);
     }
+
+    prioritizePartThumbnails(filtered.slice(0, 16).map((p) => p.type));
   }
 
   ctx.renderShopGrid = renderShopGrid;
@@ -378,13 +425,6 @@ export function initShopController() {
     if (ui.shopSearch !== undefined) {
       appState.partSearchQuery = String(ui.shopSearch || '');
       if (partSearchInput) partSearchInput.value = appState.partSearchQuery;
-    }
-    if (ui.shopQuickFilter) {
-      ctx.activeQuickFilter = ui.shopQuickFilter;
-      appState.shopQuickFilter = ui.shopQuickFilter;
-      document.querySelectorAll('[data-quick-filter]').forEach((b) => {
-        b.classList.toggle('active', b.dataset.quickFilter === ui.shopQuickFilter);
-      });
     }
     if (ui.shopSort) {
       ctx.sortBy = ui.shopSort;
@@ -400,7 +440,13 @@ export function initShopController() {
     inspectorApi.renderInspector(false);
   }
 
-  function ensureThumbnailsStarted() {
+  function ensureThumbnailsStarted(extraTypes = []) {
+    const trayFirst = [
+      ...(Array.isArray(extraTypes) ? extraTypes : []),
+      ...appState.trayItems.map((t) => t.type),
+      ...appState.favoriteParts,
+    ];
+    if (trayFirst.length > 0) prioritizePartThumbnails(trayFirst);
     generateAllPartThumbnails((type, url) => {
       document.querySelectorAll(`img[data-thumb-type="${type}"]`).forEach((img) => {
         img.src = url;
@@ -420,20 +466,6 @@ export function initShopController() {
     appState.shopSortBy = ctx.sortBy;
     renderShopGrid('stagger');
     actions.scheduleSessionSave?.();
-  });
-
-  document.querySelectorAll('[data-quick-filter]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const next = btn.dataset.quickFilter || 'all';
-      if (ctx.activeQuickFilter === next) return;
-      ctx.activeQuickFilter = next;
-      appState.shopQuickFilter = next;
-      document.querySelectorAll('[data-quick-filter]').forEach((b) => {
-        b.classList.toggle('active', b === btn);
-      });
-      renderShopGrid('stagger');
-      actions.scheduleSessionSave?.();
-    });
   });
 
   document.getElementById('btnClearTrayShop').addEventListener('click', () => {
@@ -456,6 +488,8 @@ export function initShopController() {
   trayApi.renderTrayUIs();
   trayApi.renderFavoritesUIs();
 
+  ctx.renderDepartments = renderDepartments;
+
   Object.assign(actions, {
     addToTray: trayApi.addToTray,
     removeFromTray: trayApi.removeFromTray,
@@ -465,6 +499,7 @@ export function initShopController() {
     renderTrayUIs: trayApi.renderTrayUIs,
     renderFavoritesUIs: trayApi.renderFavoritesUIs,
     renderShopGrid,
+    renderShopDepartments: renderDepartments,
     ensureThumbnailsStarted,
   });
 }

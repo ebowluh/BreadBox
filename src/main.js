@@ -71,20 +71,16 @@ async function boot() {
       id: 'local-server-offline',
       tone: 'peach',
       title: 'Local Server Offline',
-      message: 'Run LAUNCH.bat or server.py so settings and your live session save to ./breadbox_data/.',
+      message: 'Run _server.bat or server.py so settings and your live session save to ./breadbox_data/.',
       duration: 6500,
     });
   }
 
-  // Defer background thumbnail pre-warming until initial boot settles
-  setTimeout(() => {
-    const startIdleThumbs = () => appState.actions.ensureThumbnailsStarted?.();
-    if (typeof window.requestIdleCallback === 'function') {
-      window.requestIdleCallback(startIdleThumbs, { timeout: 2500 });
-    } else {
-      startIdleThumbs();
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && appState.currentView === 'workbench') {
+      appState.renderDirty = true;
     }
-  }, 1800);
+  });
 
   let lastFrameTime = performance.now();
 
@@ -93,11 +89,14 @@ async function boot() {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
     lastFrameTime = now;
 
-    if (appState.currentView !== 'workbench') return;
+    if (document.hidden || appState.currentView !== 'workbench') return;
 
-    appState.actions.updateCameraFly?.(dt);
-    appState.actions.updateSceneAnimations?.(dt);
-    appState.actions.updatePartAnimations?.(dt);
+    let needsRender = Boolean(appState.renderDirty);
+    appState.renderDirty = false;
+
+    if (appState.actions.updateCameraFly?.(dt)) needsRender = true;
+    if (appState.actions.updateSceneAnimations?.(dt)) needsRender = true;
+    if (appState.actions.updatePartAnimations?.(dt)) needsRender = true;
 
     if (appState.cablesDirty) {
       appState.scene.updateMatrixWorld(true);
@@ -106,14 +105,21 @@ async function boot() {
       appState.actions.syncSceneShadows?.();
       appState.cablesDirty = false;
       appState.simDirty = true;
+      needsRender = true;
     }
 
-    updateCircuitSimulation(dt);
+    if (updateCircuitSimulation(dt)) needsRender = true;
 
-    if (appState.orbitControls.enabled) {
-      appState.orbitControls.update();
+    if (appState.orbitControls.enabled && appState.orbitControls.update()) {
+      needsRender = true;
     }
-    appState.renderer.render(appState.scene, appState.camera);
+    if (appState.transformControls?.dragging) {
+      needsRender = true;
+    }
+
+    if (needsRender) {
+      appState.renderer.render(appState.scene, appState.camera);
+    }
   }
 
   animate();

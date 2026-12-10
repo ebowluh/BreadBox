@@ -117,6 +117,7 @@ export function initMeasureController() {
         );
       }
     }
+    actions.syncViewportHud?.();
   }
 
   function pickMeasurePoint(raycaster) {

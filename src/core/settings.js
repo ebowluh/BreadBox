@@ -1,7 +1,7 @@
 // src/core/settings.js
 import { getCachedAppData, scheduleAppDataWrite, writeAppDataImmediate } from './appData.js';
 
-export const APP_VERSION = '0.0.8';
+export const APP_VERSION = '0.0.9';
 export const APP_SCHEMA_VERSION = 9;
 export const DEFAULT_UPDATE_REPO = 'ebowluh/BreadBox';
 
@@ -334,6 +334,7 @@ export function createDefaultSettings() {
   return {
     skipIntro: false,
     reducedMotion: false,
+    pinTopbar: true,
     themePreset: 'warm_charcoal',
     accentPreset: 'sand',
     customAccentHex: '#d8c48a',
@@ -418,6 +419,7 @@ export function sanitizeSettings(raw) {
   return {
     skipIntro: Boolean(src.skipIntro),
     reducedMotion: Boolean(src.reducedMotion),
+    pinTopbar: src.pinTopbar !== undefined ? Boolean(src.pinTopbar) : defaults.pinTopbar,
     themePreset,
     accentPreset,
     customAccentHex: sanitizeHexColor(src.customAccentHex, defaults.customAccentHex),
@@ -527,6 +529,7 @@ export function applyThemeAndMotionToDom(settings = currentSettings) {
   root.style.setProperty('--accent-border', `rgba(${ar}, ${ag}, ${ab}, 0.45)`);
 
   document.body?.classList.toggle('is-reduced-motion', Boolean(settings.reducedMotion));
+  document.body?.classList.toggle('is-topbar-pinned', Boolean(settings.pinTopbar));
   document.documentElement.dataset.theme = theme.id;
 }
 

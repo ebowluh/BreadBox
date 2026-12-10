@@ -236,7 +236,7 @@
                 </details>
                 <details class="faq-item">
                   <summary>Can I run BreadBox completely offline?</summary>
-                  <p>Launch via <code>LAUNCH.bat</code> (or <code>python server.py</code>) for local project saving in <code>./saves/</code>. Note that Three.js loads from CDN unless cached by your browser.</p>
+                  <p>Yes — Three.js and all fonts are vendored locally in <code>./vendor/three/</code> and <code>./fonts/</code>. Launch via <code>_server.bat</code> (or <code>python server.py</code>) for local project saving in <code>./saves/</code> and persistent settings in <code>./breadbox_data/</code>.</p>
                 </details>
               </div>
             </div>

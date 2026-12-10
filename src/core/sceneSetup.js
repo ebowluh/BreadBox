@@ -806,27 +806,33 @@ export function initSceneSetup() {
   scene.add(gridGroup);
 
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  const { deskGroup, matSurfaceMat, matGridTex, matPlainTex } = createDeskEnvironment(maxAniso);
-  deskGroup.visible = false;
-  scene.add(deskGroup);
+  let deskAssets = null;
+  let deskFadeEntries = [];
 
-  // Cache desk materials for clean fade-out -> fade-in transitions
-  const deskFadeEntries = [];
-  const seenDeskMats = new Set();
-  deskGroup.traverse((obj) => {
-    if (!obj.isMesh || !obj.material) return;
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    mats.forEach((mat) => {
-      if (!mat || seenDeskMats.has(mat)) return;
-      seenDeskMats.add(mat);
-      deskFadeEntries.push({
-        mat,
-        origTransparent: Boolean(mat.transparent),
-        origOpacity: mat.opacity ?? 1,
-        origDepthWrite: mat.depthWrite !== false,
+  function ensureDeskBuilt() {
+    if (deskAssets) return deskAssets;
+    deskAssets = createDeskEnvironment(maxAniso);
+    deskAssets.deskGroup.visible = false;
+    scene.add(deskAssets.deskGroup);
+
+    deskFadeEntries = [];
+    const seenDeskMats = new Set();
+    deskAssets.deskGroup.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach((mat) => {
+        if (!mat || seenDeskMats.has(mat)) return;
+        seenDeskMats.add(mat);
+        deskFadeEntries.push({
+          mat,
+          origTransparent: Boolean(mat.transparent),
+          origOpacity: mat.opacity ?? 1,
+          origDepthWrite: mat.depthWrite !== false,
+        });
       });
     });
-  });
+    return deskAssets;
+  }
 
   const gridLines = gridGroup.children.filter((c) => c.material);
 
@@ -876,6 +882,7 @@ export function initSceneSetup() {
       appState.placedParts.map((p) => p?.visualGroup),
       needShadows
     );
+    appState.renderDirty = true;
   }
 
   function applyGraphicsSettings() {
@@ -884,9 +891,21 @@ export function initSceneSetup() {
     renderer.setPixelRatio(scale);
     renderer.shadowMap.enabled = Boolean(s.shadowsEnabled);
     renderer.shadowMap.type = s.shadowQuality === 'standard' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    const shadowRes = s.shadowQuality === 'standard' ? 1024 : 2048;
+    if (rig.dirLight.shadow.mapSize.x !== shadowRes) {
+      rig.dirLight.shadow.mapSize.set(shadowRes, shadowRes);
+      rig.dirLight.shadow.map?.dispose();
+      rig.dirLight.shadow.map = null;
+    }
+    if (rig.sourceLight.shadow.mapSize.x !== shadowRes) {
+      rig.sourceLight.shadow.mapSize.set(shadowRes, shadowRes);
+      rig.sourceLight.shadow.map?.dispose();
+      rig.sourceLight.shadow.map = null;
+    }
     renderer.shadowMap.needsUpdate = true;
     resizeViewport();
     applyLightingState(true);
+    appState.renderDirty = true;
   }
 
   function applyLightingState(immediate = false) {
@@ -939,14 +958,18 @@ export function initSceneSetup() {
     }
 
     syncSceneShadows();
+    appState.renderDirty = true;
   }
 
   function applyEnvironmentState(immediate = false) {
     const nextEnv = appState.envMode === 'desk' ? 'desk' : 'void';
     const showGrid = Boolean(appState.gridVisible);
 
-    matSurfaceMat.map = showGrid ? matGridTex : matPlainTex;
-    matSurfaceMat.needsUpdate = true;
+    if (nextEnv === 'desk' || deskAssets) {
+      const da = ensureDeskBuilt();
+      da.matSurfaceMat.map = showGrid ? da.matGridTex : da.matPlainTex;
+      da.matSurfaceMat.needsUpdate = true;
+    }
     targetEnvMode = nextEnv;
     targetGridFade = showGrid ? 1 : 0;
 
@@ -957,9 +980,14 @@ export function initSceneSetup() {
       gridFade = targetGridFade;
 
       const isDesk = displayedEnv === 'desk';
-      deskGroup.visible = isDesk;
-      deskGroup.position.y = 0;
-      setDeskFadeAlpha(1.0);
+      if (isDesk) {
+        const da = ensureDeskBuilt();
+        da.deskGroup.visible = true;
+        da.deskGroup.position.y = 0;
+        setDeskFadeAlpha(1.0);
+      } else if (deskAssets) {
+        deskAssets.deskGroup.visible = false;
+      }
 
       gridGroup.visible = !isDesk && showGrid;
       gridGroup.position.y = 0;
@@ -970,6 +998,7 @@ export function initSceneSetup() {
       scene.fog = isDesk ? deskFog : null;
     } else {
       if (nextEnv !== displayedEnv) {
+        if (nextEnv === 'desk') ensureDeskBuilt();
         envPhase = 'fadeOut';
       } else if (nextEnv === 'void') {
         if (showGrid) gridGroup.visible = true;
@@ -977,10 +1006,13 @@ export function initSceneSetup() {
     }
 
     applyLightingState(immediate);
+    appState.renderDirty = true;
   }
 
   function updateSceneAnimations(dt) {
+    let anyAnimating = false;
     if (lightAnimActive) {
+      anyAnimating = true;
       const a = 1 - Math.exp(-10 * dt);
       let moving = false;
 
@@ -1012,10 +1044,11 @@ export function initSceneSetup() {
     }
 
     if (envPhase === 'fadeOut') {
+      anyAnimating = true;
       envFade = Math.max(0, envFade - dt / 0.17);
       const eased = envFade * envFade * (3 - 2 * envFade);
 
-      if (displayedEnv === 'desk') {
+      if (displayedEnv === 'desk' && deskAssets) {
         setDeskFadeAlpha(eased);
         deskFog.density = 0.00052 * eased;
       } else {
@@ -1030,28 +1063,32 @@ export function initSceneSetup() {
         displayedEnv = targetEnvMode;
         const isDesk = displayedEnv === 'desk';
 
-        deskGroup.visible = isDesk;
-        deskGroup.position.y = 0;
-        gridGroup.visible = !isDesk && appState.gridVisible;
-        gridGroup.position.y = 0;
-        gridFade = appState.gridVisible ? 1 : 0;
-
         if (isDesk) {
+          const da = ensureDeskBuilt();
+          da.deskGroup.visible = true;
+          da.deskGroup.position.y = 0;
           setDeskFadeAlpha(0);
           deskFog.density = 0;
           scene.fog = deskFog;
         } else {
+          if (deskAssets) deskAssets.deskGroup.visible = false;
           setGridFadeAlpha(0);
           scene.fog = null;
         }
+
+        gridGroup.visible = !isDesk && appState.gridVisible;
+        gridGroup.position.y = 0;
+        gridFade = appState.gridVisible ? 1 : 0;
+
         envPhase = 'fadeIn';
       }
     } else if (envPhase === 'fadeIn') {
+      anyAnimating = true;
       envFade = Math.min(1, envFade + dt / 0.22);
       const eased = envFade * envFade * (3 - 2 * envFade);
       const isDesk = displayedEnv === 'desk';
 
-      if (isDesk) {
+      if (isDesk && deskAssets) {
         setDeskFadeAlpha(eased);
         deskFog.density = 0.00052 * eased;
       } else {
@@ -1063,7 +1100,7 @@ export function initSceneSetup() {
 
       if (envFade >= 0.999) {
         envFade = 1.0;
-        if (isDesk) {
+        if (isDesk && deskAssets) {
           setDeskFadeAlpha(1.0);
           deskFog.density = 0.00052;
         } else {
@@ -1073,6 +1110,7 @@ export function initSceneSetup() {
         envPhase = 'idle';
       }
     } else if (displayedEnv === 'void' && Math.abs(gridFade - targetGridFade) > 0.002) {
+      anyAnimating = true;
       const step = dt / 0.16;
       if (gridFade < targetGridFade) {
         gridFade = Math.min(targetGridFade, gridFade + step);
@@ -1084,6 +1122,7 @@ export function initSceneSetup() {
         gridGroup.visible = false;
       }
     }
+    return anyAnimating;
   }
 
   function setEnvironmentMode(mode) {
@@ -1114,9 +1153,27 @@ export function initSceneSetup() {
     applyEnvironmentState(false);
   }
 
-  window.addEventListener('resize', resizeViewport);
+  function requestRender() {
+    appState.renderDirty = true;
+  }
+
+  orbitControls.addEventListener('change', requestRender);
+  transformControls.addEventListener('change', requestRender);
+  transformControls.addEventListener('objectChange', requestRender);
+
+  let resizeRaf = 0;
+  function scheduleViewportResize() {
+    if (resizeRaf) return;
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0;
+      resizeViewport();
+      appState.renderDirty = true;
+    });
+  }
+
+  window.addEventListener('resize', scheduleViewportResize);
   if (typeof ResizeObserver !== 'undefined') {
-    const ro = new ResizeObserver(() => resizeViewport());
+    const ro = new ResizeObserver(scheduleViewportResize);
     ro.observe(container);
   }
 
@@ -1130,7 +1187,11 @@ export function initSceneSetup() {
   appState.freeMountGroup = freeMountGroup;
 
   Object.assign(appState.actions, {
-    resizeViewport,
+    resizeViewport: () => {
+      resizeViewport();
+      appState.renderDirty = true;
+    },
+    requestRender,
     setEnvironmentMode,
     setLightingMode,
     setLightIntensity,

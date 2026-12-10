@@ -104,9 +104,14 @@ export function initHome3DShowcase() {
   previewScene.add(gridGroup);
 
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  const { deskGroup, matSurfaceMat, matGridTex, matPlainTex } = createDeskEnvironment(maxAniso);
-  deskGroup.visible = false;
-  previewScene.add(deskGroup);
+  let deskAssets = null;
+  function ensureHomeDeskAssets() {
+    if (deskAssets) return deskAssets;
+    deskAssets = createDeskEnvironment(maxAniso);
+    deskAssets.deskGroup.visible = false;
+    previewScene.add(deskAssets.deskGroup);
+    return deskAssets;
+  }
 
   const freeMountGroup = new THREE.Group();
   previewScene.add(freeMountGroup);
@@ -128,16 +133,13 @@ export function initHome3DShowcase() {
 
   const maskWidth0 = Math.max(1, Math.floor(initW * initDpr));
   const maskHeight0 = Math.max(1, Math.floor(initH * initDpr));
-  const msaaSamples = renderer.capabilities.isWebGL2
-    ? Math.min(4, renderer.capabilities.maxSamples || 4)
-    : 0;
 
   const maskTarget = new THREE.WebGLRenderTarget(maskWidth0, maskHeight0, {
     minFilter: THREE.LinearFilter,
     magFilter: THREE.LinearFilter,
     format: THREE.RGBAFormat,
     depthBuffer: true,
-    samples: msaaSamples,
+    samples: 0,
   });
 
   const maskOverrideMat = new THREE.MeshBasicMaterial({
@@ -186,21 +188,19 @@ export function initHome3DShowcase() {
         float ring3Sum = 0.0;
         float maxHit = 0.0;
 
-        for (int i = 0; i < 24; i++) {
-          float ang = float(i) * (PI2 / 24.0);
+        for (int i = 0; i < 12; i++) {
+          float ang = float(i) * (PI2 / 12.0);
           vec2 dir = vec2(cos(ang), sin(ang));
 
-          float s1 = texture2D(tMask, vUv + dir * (uThickness * 0.38) * uTexelSize).r;
-          float s2 = texture2D(tMask, vUv + dir * (uThickness * 0.72) * uTexelSize).r;
-          float s3 = texture2D(tMask, vUv + dir * (uThickness * 1.08) * uTexelSize).r;
+          float s1 = texture2D(tMask, vUv + dir * (uThickness * 0.45) * uTexelSize).r;
+          float s2 = texture2D(tMask, vUv + dir * (uThickness * 0.95) * uTexelSize).r;
 
           ring1Sum += s1;
           ring2Sum += s2;
-          ring3Sum += s3;
-          maxHit = max(maxHit, max(s1, max(s2 * 0.85, s3 * 0.55)));
+          maxHit = max(maxHit, max(s1, s2 * 0.72));
         }
 
-        float avgHit = (ring1Sum * 0.50 + ring2Sum * 0.34 + ring3Sum * 0.16) / 24.0;
+        float avgHit = (ring1Sum * 0.62 + ring2Sum * 0.38) / 12.0;
         float coverage = mix(smoothstep(0.02, 0.38, avgHit), maxHit, 0.42);
         float edgeAlpha = smoothstep(0.04, 0.68, coverage) * outsideFactor;
         if (edgeAlpha <= 0.005) discard;
@@ -538,7 +538,14 @@ export function initHome3DShowcase() {
           rotation: [0, 0, 0],
         });
       }
-      otherPartsData.forEach(spawnPreviewPart);
+      let sliceStart = performance.now();
+      for (let i = 0; i < otherPartsData.length; i++) {
+        spawnPreviewPart(otherPartsData[i]);
+        if (i < otherPartsData.length - 1 && performance.now() - sliceStart > 9) {
+          await new Promise((r) => requestAnimationFrame(r));
+          sliceStart = performance.now();
+        }
+      }
 
       if (Array.isArray(data.cables)) {
         data.cables.forEach((cData) => previewCableManager.addCable(cData));
@@ -555,14 +562,16 @@ export function initHome3DShowcase() {
       };
 
       const isDesk = loadedEnvSettings.envMode === 'desk';
-      deskGroup.visible = isDesk;
       previewScene.background = isDesk ? deskBgColor : voidBgColor;
       previewScene.fog = isDesk ? deskFog : null;
       if (isDesk) {
+        const dAssets = ensureHomeDeskAssets();
+        dAssets.deskGroup.visible = true;
         gridGroup.visible = false;
-        matSurfaceMat.map = loadedEnvSettings.gridVisible ? matGridTex : matPlainTex;
-        matSurfaceMat.needsUpdate = true;
+        dAssets.matSurfaceMat.map = loadedEnvSettings.gridVisible ? dAssets.matGridTex : dAssets.matPlainTex;
+        dAssets.matSurfaceMat.needsUpdate = true;
       } else {
+        if (deskAssets) deskAssets.deskGroup.visible = false;
         gridGroup.visible = loadedEnvSettings.gridVisible;
       }
 
@@ -726,8 +735,11 @@ export function initHome3DShowcase() {
 
   function renderHomeLoop() {
     requestAnimationFrame(renderHomeLoop);
-    if (appState.currentView !== 'home') return;
+    if (document.hidden || appState.currentView !== 'home') return;
     if (!getSettings().homePreviewEnabled) return;
+
+    const rect = canvasHost.getBoundingClientRect();
+    if (rect.bottom < -40 || rect.top > window.innerHeight + 40) return;
 
     const moved = orbitControls.update();
     if (!moved && !needsRender) return;

@@ -29,20 +29,14 @@
             class="project-title-input"
             type="text"
             value=""
-            placeholder="Project name (auto-ID on save)..."
+            placeholder="Untitled Cyberdeck..."
             title="Project Name (Saved to ./saves/ — leave blank for auto-ID)"
           />
-
-          <button id="btnOpenCaseModal" class="topbar-case-btn" title="Add or Switch Enclosure / Case">
-            <span class="case-btn-sub">Case</span>
-            <span id="activeCaseNameBadge" class="case-btn-name">None (Add Case)</span>
-            <span class="case-btn-caret">▾</span>
-          </button>
         </div>
 
         <div class="wb-subbar-right">
-          <div class="autosave-badge" title="Current project auto-save state">
-            <span class="autosave-prefix">Autosave status:</span>
+          <div id="autosaveBadge" class="autosave-badge" title="Current project auto-save state">
+            <span id="autosaveDot" class="autosave-dot" aria-hidden="true"></span>
             <span id="autosaveStatus" class="autosave-status mono">Ready</span>
           </div>
 
@@ -52,29 +46,13 @@
             <button id="btnSaveJson" class="tool-btn" title="Export .json download">Export</button>
             <button id="btnLoadJson" class="tool-btn" title="Import .json file">Import</button>
           </div>
+
+          <button id="btnExcavateBuild" class="tool-btn tool-btn-danger" type="button" title="Clear all placed parts, enclosures, and cables from the workbench">Clear Build</button>
+          <button id="btnWorkbenchShortcuts" class="tool-btn tool-btn-icon" type="button" title="Shortcuts &amp; Quick Guide (?)" aria-label="Shortcuts and Quick Guide">?</button>
         </div>
       </div>
 
       <div id="workspace"></div>
-
-      <footer id="workbenchStatusBar" class="wb-statusbar mono">
-        <div class="statusbar-left">
-          <span>LMB: Select</span>
-          <span>Shift+Click: Multi</span>
-          <span>RMB: Menu</span>
-          <span>W/E: Move/Rot</span>
-          <span>H: Cut</span>
-          <span>M: Measure</span>
-          <span>F / RMB+WASD: Fly</span>
-        </div>
-        <div class="statusbar-right">
-          <span id="statusSelectedLabel">No Selection</span>
-          <span class="meta-sep">·</span>
-          <span id="statusPartsCount">0 parts</span>
-          <span class="meta-sep">·</span>
-          <span id="statusCablesCount">0 cables</span>
-        </div>
-      </footer>
     </main>
     `
   );

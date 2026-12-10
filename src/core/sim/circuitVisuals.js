@@ -357,8 +357,8 @@ function applyPartElectricalVisuals(part, sim, dt, timeSec) {
     } else if (!appState.simPowerEnabled) {
       ud.ledDieMat.color.set(colHex);
       ud.ledDieMat.emissive.set(colHex);
-      ud.ledDieMat.emissiveIntensity = 0.14;
-      ud.ledEpoxyMat.emissiveIntensity = 0.02;
+      ud.ledDieMat.emissiveIntensity = 0.01;
+      ud.ledEpoxyMat.emissiveIntensity = 0;
       if (ud.ledCharCore) ud.ledCharCore.visible = false;
       if (ud.ledLight) {
         ud.ledLight.intensity = 0;
@@ -461,6 +461,15 @@ let simAccumDt = 0;
 let totalSimTime = 0;
 
 export function updateCircuitSimulation(dt) {
+  if (appState.placedParts.length === 0 && smokeState.puffs.length === 0) {
+    if (appState.simDirty) {
+      appState.simDirty = false;
+      solveCircuitNow(dt);
+      return true;
+    }
+    return false;
+  }
+
   totalSimTime += dt;
   simTimer -= dt;
   simAccumDt += dt;
@@ -470,6 +479,8 @@ export function updateCircuitSimulation(dt) {
   );
   const hasThermal = appState.placedParts.some((p) => (p._simThermal || 0) > 0.02 && !p._simFried);
 
+  let needsRender = false;
+
   if (appState.simDirty || appState.cablesDirty || simTimer <= 0 || hasTransientCap || hasThermal) {
     simTimer = hasTransientCap || hasThermal ? 0.03 : 0.14;
     const prevDirty = appState.simDirty;
@@ -478,26 +489,68 @@ export function updateCircuitSimulation(dt) {
     appState.simDirty = false;
     solveCircuitNow(elapsed);
 
-    if (prevDirty && appState.selectedPart) {
-      appState.actions.updateSimTelemetryUi?.();
+    if (prevDirty) {
+      needsRender = true;
+      if (appState.selectedPart) {
+        appState.actions.updateSimTelemetryUi?.();
+      }
     }
   }
+
+  const pwrOn = Boolean(appState.simPowerEnabled);
+  const xrayOn = Boolean(appState.simXrayEnabled);
 
   for (let i = 0; i < appState.placedParts.length; i++) {
     const p = appState.placedParts[i];
     applyPartElectricalVisuals(p, p._sim, dt, totalSimTime);
 
+    if (pwrOn) {
+      const sim = p._sim;
+      if (
+        (p.type === 'heatsink' && (p._fanSpinVel || 0) > 0.001) ||
+        (p.type === 'buzzer' && !sim?.fried && (sim?.brightness || 0) > 0.08) ||
+        (sim?.brownout && p.visualGroup?.userData?.screenMat) ||
+        (p.type === 'led' && (sim?.overheat || 0) > 0.45 && !sim?.fried) ||
+        (sim?.fried && (p._simSmokeRemaining || 0) > 0)
+      ) {
+        needsRender = true;
+      }
+    }
+
     if (p.isBreadboard?.() && p.visualGroup?.userData?.updateCopperFlow) {
       const bbSim = appState.simResult?.breadboards?.get(p.id) || null;
       p.visualGroup.userData.updateCopperFlow(
         bbSim,
-        Boolean(appState.simPowerEnabled && appState.simXrayEnabled),
+        Boolean(pwrOn && xrayOn),
         totalSimTime,
         dt
       );
+      if (pwrOn && xrayOn && bbSim && bbSim.segments && bbSim.segments.length > 0) {
+        needsRender = true;
+      }
     }
   }
 
-  appState.cableManager?.updateFlowVisuals?.(totalSimTime, dt);
-  updateSmokeParticles(dt);
+  if (pwrOn && xrayOn && appState.cableManager?.cables?.length) {
+    appState.cableManager.updateFlowVisuals(totalSimTime, dt);
+    const cables = appState.cableManager.cables;
+    for (let i = 0; i < cables.length; i++) {
+      const s = cables[i]._sim;
+      if (!s) continue;
+      if (
+        s.amps >= MIN_ACTIVE_AMPS ||
+        (s.strands && s.strands.some((st) => Math.abs(st.currentAmps || 0) >= MIN_ACTIVE_AMPS))
+      ) {
+        needsRender = true;
+        break;
+      }
+    }
+  }
+
+  if (smokeState.puffs.length > 0) {
+    updateSmokeParticles(dt);
+    needsRender = true;
+  }
+
+  return needsRender || hasTransientCap || hasThermal;
 }
